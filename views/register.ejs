@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Регистрация — WordTrainer</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        body {
+            background-color: #f5f7fb;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 3rem 1rem; 
+            box-sizing: border-box;
+        }
+
+        .auth-wrapper {
+            display: flex;
+            align-items: center; 
+            width: 100%;
+            max-width: 450px;
+            justify-content: center;
+        }
+
+        .auth-card {
+            width: 100%;
+            padding: 2.5rem;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.03); 
+        }
+
+        .form-group {
+            margin-bottom: 1.2rem;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 0.8rem;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 1rem;
+            background: white;
+            transition: border-color 0.2s;
+        }
+        .form-group input:focus, .form-group select:focus {
+            border-color: var(--primary-color);
+            outline: none;
+        }
+
+        .auth-footer {
+            margin-top: 1.5rem;
+            text-align: center;
+            font-size: 0.9rem;
+            color: var(--card-subtitle);
+        }
+        .error-box {
+            background: #fff1f0;
+            border: 1px solid #ffa39e;
+            color: #cf1322;
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            font-size: 0.85rem;
+        }
+    </style>
+</head>
+<body>
+
+<div class="auth-wrapper">
+    <div class="card auth-card">
+        <h2 style="margin-bottom: 0.5rem;">Регистрация</h2>
+        <p style="color: var(--card-subtitle); margin-bottom: 2rem; font-size: 0.9rem;">
+            Начните учить слова эффективнее уже сегодня
+        </p>
+
+        <div id="message" class="error-box hidden"></div>
+
+        <form id="registerForm">
+            <div class="form-group">
+                <label for="fullName">Имя и фамилия</label>
+                <input type="text" id="fullName" placeholder="Иван Иванов" required>
+            </div>
+            <div class="form-group">
+                <label for="email">Email</label>
+                <input type="email" id="email" placeholder="example@mail.com" required>
+            </div>
+            <div class="form-group">
+                <label for="password">Пароль</label>
+                <input type="password" id="password" placeholder="минимум 6 символов" required>
+            </div>
+            <div class="form-group" style="margin-bottom: 2rem;">
+                <label for="role">Кто вы?</label>
+                <select id="role">
+                    <option value="student">Я ученик</option>
+                    <option value="teacher">Я учитель</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%; padding: 0.9rem;">
+                Создать аккаунт
+            </button>
+        </form>
+
+        <div class="auth-footer">
+            Уже зарегистрированы? <a href="/login" style="color: var(--primary-color); font-weight: 500;">Войти в систему</a>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.getElementById('registerForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fullName = document.getElementById('fullName').value;
+        const email = document.getElementById('email').value;
+        const password = document.getElementById('password').value;
+        const role = document.getElementById('role').value;
+        const msgDiv = document.getElementById('message');
+
+        try {
+            const response = await fetch('/auth/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ fullName, email, password, role })
+            });
+
+            const data = await response.json();
+            if (response.ok) {
+                localStorage.setItem('token', data.token);
+                localStorage.setItem('user', JSON.stringify(data));
+                window.location.href = data.role === 'teacher' ? '/teacher/dashboard' : '/student/dashboard';
+            } else {
+                msgDiv.innerText = data.message || 'Ошибка регистрации';
+                msgDiv.classList.remove('hidden');
+            }
+        } catch (err) {
+            msgDiv.innerText = 'Проблема с соединением';
+            msgDiv.classList.remove('hidden');
+        }
+    });
+</script>
+</body>
+</html>

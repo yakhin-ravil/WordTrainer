@@ -1,0 +1,375 @@
+<%- include('../partials/header') %>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <div class="page-header">
+        <div>
+            <a href="/student/dashboard" style="color: var(--text-muted); text-decoration: none; font-size: 0.9rem;">←
+                Назад к словарю</a>
+            <h2 style="margin-top: 0.5rem;" id="categoryTitle">Загрузка...</h2>
+        </div>
+        <button class="btn" onclick="openWordModal('add')">+ Добавить слово</button>
+    </div>
+
+    <div id="wordsList" class="words-grid"></div>
+
+    <style>
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 25px;
+            border-radius: var(--radius);
+            width: 450px;
+            max-width: 90%;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+
+        .modal-content label {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 500;
+        }
+
+        .modal-content input {
+            width: 100%;
+            margin-bottom: 15px;
+            padding: 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            box-sizing: border-box;
+            font-size: 1rem;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 8px;
+            align-items: flex-start;
+            margin-bottom: 5px;
+        }
+
+        .input-group input {
+            flex: 1;
+            margin-bottom: 0;
+        }
+
+        .btn-icon {
+            padding: 0 15px;
+            height: 46px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            cursor: pointer;
+        }
+
+        .suggestions-box {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin: 10px 0 20px 0;
+            min-height: 32px;
+        }
+
+        .translation-chip {
+            background: #f1f5f9;
+            border: 1px solid #e2e8f0;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            color: var(--text-main);
+        }
+
+        .translation-chip:hover {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+
+        .translation-chip.loading {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            cursor: default;
+            padding-left: 0;
+            font-size: 0.8rem;
+        }
+    </style>
+
+    <div id="wordModal" class="modal">
+        <div class="modal-content">
+            <h3 id="modalTitle" style="margin-bottom: 20px;">Добавить слово</h3>
+
+            <label>Слово на английском</label>
+            <div class="input-group">
+                <input type="text" id="enInput" placeholder="Например: awesome" autocomplete="off"
+                    oninput="debouncedSearch()">
+                <button class="btn btn-outline btn-icon" id="translateBtn" title="Обновить варианты">🔄</button>
+            </div>
+
+            <div style="margin-top: 15px;">
+                <label>Перевод (введите свой или кликните на подсказку)</label>
+                <input type="text" id="ruInput" placeholder="Введите перевод..." autocomplete="off">
+            </div>
+
+            <div id="suggestionsBox" class="suggestions-box"></div>
+
+            <div style="display: flex; gap: 12px; margin-top: 5px;">
+                <button class="btn" id="saveWordBtn" style="flex: 2;">Сохранить</button>
+                <button class="btn btn-outline" onclick="closeWordModal()" style="flex: 1;">Отмена</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Конфиг для красивых уведомлений
+        const Toast = Swal.mixin({
+            toast: true,
+            position: 'top-end', // Появляется справа сверху
+            showConfirmButton: false,
+            timer: 3000,
+            timerProgressBar: true,
+            didOpen: (toast) => {
+                toast.addEventListener('mouseenter', Swal.stopTimer)
+                toast.addEventListener('mouseleave', Swal.resumeTimer)
+            }
+        });
+        const token = localStorage.getItem('token');
+        if (!token) window.location.href = '/login';
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const categoryId = urlParams.get('id');
+        const categoryName = urlParams.get('name');
+
+        document.getElementById('categoryTitle').innerText = categoryName || 'Категория';
+
+        let modalMode = 'add';
+        let currentEditWordId = null;
+        let searchTimeout = null; // Для хранения таймера debounce
+
+        // --- ФУНКЦИЯ ДЛЯ ЗАДЕРЖКИ (DEBOUNCE) ---
+        function debouncedSearch() {
+            clearTimeout(searchTimeout);
+            const english = document.getElementById('enInput').value.trim();
+
+            // Очищаем подсказки, если поле пустое или слишком короткое
+            if (english.length < 2) {
+                document.getElementById('suggestionsBox').innerHTML = '';
+                return;
+            }
+
+            searchTimeout = setTimeout(() => {
+                fetchTranslations();
+            }, 500); // Ищем через 0.5 сек после остановки ввода
+        }
+
+        // --- ЗАГРУЗКА СПИСКА СЛОВ ---
+        async function showWords() {
+            if (!categoryId) return;
+            try {
+                const res = await fetch(`/words?categoryId=${categoryId}`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const words = await res.json();
+                const container = document.getElementById('wordsList');
+
+                if (words.length === 0) {
+                    container.innerHTML = '<p style="color: var(--text-muted); grid-column: 1 / -1;">Ваш словарь пуст.</p>';
+                    return;
+                }
+
+                let html = '';
+                words.forEach(word => {
+                    const isLearned = word.status === 'learned';
+                    html += `
+                    <div class="word-card" style="${isLearned ? 'opacity: 0.7; border-left: 4px solid #10b981;' : ''}">
+                        <div>
+                            <span class="word-en">${escapeHtml(word.english)}</span>
+                            <span class="word-ru">— ${escapeHtml(word.russian)}</span>
+                        </div>
+                        <div class="word-actions">
+                            <button title="Статус" onclick="toggleWordStatus('${word._id}', '${word.status}')">
+                                ${isLearned ? '✅' : '📖'}
+                            </button>
+                            <button title="Редактировать" onclick="openWordModal('edit', '${word._id}', '${escapeHtml(word.english)}', '${escapeHtml(word.russian)}')">✏️</button>
+                            <button title="Удалить" onclick="deleteWord('${word._id}')">🗑️</button>
+                        </div>
+                    </div>
+                `;
+                });
+                container.innerHTML = html;
+            } catch (err) { console.error('Ошибка загрузки слов:', err); }
+        }
+
+        // --- УПРАВЛЕНИЕ МОДАЛКОЙ ---
+        function openWordModal(mode, wordId = null, en = '', ru = '') {
+            modalMode = mode;
+            currentEditWordId = wordId;
+
+            document.getElementById('modalTitle').innerText = mode === 'add' ? 'Добавить слово' : 'Редактировать слово';
+            document.getElementById('enInput').value = en;
+            document.getElementById('ruInput').value = ru;
+            document.getElementById('suggestionsBox').innerHTML = '';
+
+            document.getElementById('wordModal').style.display = 'flex';
+            document.getElementById('enInput').focus();
+
+            // Если мы в режиме редактирования, сразу подгружаем варианты
+            if (en) fetchTranslations();
+        }
+
+        function closeWordModal() {
+            document.getElementById('wordModal').style.display = 'none';
+            clearTimeout(searchTimeout);
+        }
+
+        // --- ЛОГИКА ПЕРЕВОДА (ВЫНЕСЕНА В ОТДЕЛЬНУЮ ФУНКЦИЮ) ---
+        async function fetchTranslations() {
+            const english = document.getElementById('enInput').value.trim();
+            if (!english) return;
+
+            const sbox = document.getElementById('suggestionsBox');
+            sbox.innerHTML = '<span class="translation-chip loading">Загрузка вариантов...</span>';
+
+            try {
+                const res = await fetch('/words/preview', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify({ english })
+                });
+                const data = await res.json();
+                sbox.innerHTML = '';
+
+                if (!data.translations || data.translations.length === 0) {
+                    sbox.innerHTML = '<span class="translation-chip loading">Варианты не найдены</span>';
+                    return;
+                }
+
+                const currentRuInput = document.getElementById('ruInput').value;
+                const existingWords = currentRuInput.split(',').map(w => w.trim().toLowerCase());
+
+                let chipsAdded = 0;
+
+                data.translations.forEach(t => {
+                    if (existingWords.includes(t.text.toLowerCase())) return;
+
+                    chipsAdded++;
+                    const chip = document.createElement('span');
+                    chip.className = 'translation-chip';
+                    chip.innerText = t.text;
+
+                    chip.onclick = function () {
+                        const ruInput = document.getElementById('ruInput');
+                        const currentVal = ruInput.value.trim();
+
+                        if (currentVal) {
+                            if (!currentVal.split(',').map(v => v.trim()).includes(t.text)) {
+                                ruInput.value = currentVal + ', ' + t.text;
+                            }
+                        } else {
+                            ruInput.value = t.text;
+                        }
+                        this.remove();
+                        if (sbox.children.length === 0) {
+                            sbox.innerHTML = '<span class="translation-chip loading">Готово!</span>';
+                        }
+                    };
+                    sbox.appendChild(chip);
+                });
+
+                if (chipsAdded === 0) {
+                    sbox.innerHTML = '<span class="translation-chip loading">Все варианты уже добавлены</span>';
+                }
+
+            } catch (err) {
+                sbox.innerHTML = '<span class="translation-chip loading">❌ Ошибка связи</span>';
+            }
+        }
+
+        // Кнопка 🔄 теперь просто принудительно вызывает поиск
+        document.getElementById('translateBtn').addEventListener('click', fetchTranslations);
+
+        // --- СОХРАНЕНИЕ ---
+        document.getElementById('saveWordBtn').addEventListener('click', async () => {
+            const english = document.getElementById('enInput').value.trim();
+            const russian = document.getElementById('ruInput').value.trim();
+
+            if (!english || !russian) return alert('Заполните поля');
+
+            try {
+                const url = modalMode === 'add' ? '/words' : `/words/${currentEditWordId}`;
+                const method = modalMode === 'add' ? 'POST' : 'PATCH';
+
+                const res = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify({ english, russian, categoryId })
+                });
+
+                if (res.ok) {
+                    closeWordModal();
+                    showWords();
+                    Toast.fire({ icon: 'success', title: 'Сохранено!' });
+                } else {
+                    const err = await res.json();
+                    Toast.fire({
+                        icon: 'error',
+                        title: 'Ой!',
+                        text: data.message || 'Ошибка сохранения'
+                    });
+                }
+            } catch (err) {
+                Toast.fire({ icon: 'error', title: 'Ошибка сети' });
+            }
+        });
+
+        // --- УДАЛЕНИЕ И СТАТУС ---
+        async function deleteWord(id) {
+            const result = await Swal.fire({
+                title: 'Удалить слово?',
+                text: "Это действие нельзя отменить",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#ef4444',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: 'Да, удалить',
+                cancelButtonText: 'Отмена'
+            });
+
+            if (result.isConfirmed) {
+                await fetch(`/words/${id}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                showWords();
+                Toast.fire({ icon: 'success', title: 'Удалено' });
+            }
+        }
+
+        async function toggleWordStatus(id, current) {
+            const status = current === 'learned' ? 'learning' : 'learned';
+            await fetch(`/words/${id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({ status })
+            });
+            showWords();
+        }
+
+        function escapeHtml(str) { return str ? str.replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m])) : ''; }
+
+        showWords();
+    </script>

@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Тренировка</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .training-container {
+      max-width: 600px;
+      margin: 50px auto;
+      background: white;
+      padding: 30px;
+      border-radius: 10px;
+      box-shadow: 0 0 20px rgba(0,0,0,0.1);
+      text-align: center;
+    }
+    .word-card {
+      font-size: 2.5rem;
+      font-weight: bold;
+      margin: 30px 0;
+      padding: 20px;
+      background: #f8f9fa;
+      border-radius: 8px;
+    }
+    .input-group {
+      margin: 20px 0;
+    }
+    input {
+      width: 80%;
+      padding: 12px;
+      font-size: 1.2rem;
+      border: 1px solid #ccc;
+      border-radius: 5px;
+    }
+    button {
+      padding: 10px 20px;
+      font-size: 1rem;
+      margin: 5px;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: #007bff;
+      color: white;
+    }
+    .btn-primary:hover {
+      background: #0056b3;
+    }
+    .rating-buttons {
+      margin: 20px 0;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+    .rating-btn {
+      background: #6c757d;
+      color: white;
+      width: 50px;
+      height: 50px;
+      font-size: 1.2rem;
+      border-radius: 50%;
+    }
+    .rating-btn:hover {
+      background: #5a6268;
+    }
+    .progress {
+      margin: 20px 0;
+      font-size: 0.9rem;
+      color: #666;
+    }
+    .message {
+      margin: 10px 0;
+      padding: 10px;
+      border-radius: 5px;
+    }
+    .message.correct {
+      background: #d4edda;
+      color: #155724;
+    }
+    .message.incorrect {
+      background: #f8d7da;
+      color: #721c24;
+    }
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="training-container">
+    <h1>Тренировка</h1>
+    <div id="wordDisplay" class="word-card">—</div>
+    <div id="inputArea">
+      <div class="input-group">
+        <input type="text" id="translationInput" placeholder="Введите перевод" autocomplete="off">
+      </div>
+      <button id="checkButton" class="btn-primary">Проверить</button>
+    </div>
+    <div id="feedbackArea" class="hidden">
+      <div id="feedbackMessage" class="message"></div>
+      <div id="ratingButtons" class="rating-buttons"></div>
+      <button id="nextButton" class="btn-primary hidden">Следующее слово</button>
+    </div>
+    <div id="progress" class="progress"></div>
+    <div id="summary" class="hidden">
+      <h2>Тренировка завершена!</h2>
+      <p id="summaryStats"></p>
+      <button onclick="location.href='/student/dashboard'" class="btn-primary">Вернуться в кабинет</button>
+    </div>
+  </div>
+
+  <script>
+    const token = localStorage.getItem('token');
+    if (!token) window.location.href = '/login';
+
+    let currentWord = null;
+    let totalWords = 0;
+    let remainingWords = 0;
+    let correctCount = 0;
+    let sessionStarted = true; // для подсчёта правильных ответов
+
+    // Элементы DOM
+    const wordDisplay = document.getElementById('wordDisplay');
+    const translationInput = document.getElementById('translationInput');
+    const checkButton = document.getElementById('checkButton');
+    const inputArea = document.getElementById('inputArea');
+    const feedbackArea = document.getElementById('feedbackArea');
+    const feedbackMessage = document.getElementById('feedbackMessage');
+    const ratingButtonsDiv = document.getElementById('ratingButtons');
+    const nextButton = document.getElementById('nextButton');
+    const progressDiv = document.getElementById('progress');
+    const summaryDiv = document.getElementById('summary');
+
+    // Получение следующего слова
+    async function fetchNextWord() {
+      try {
+        const response = await fetch('/training/next', {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (!response.ok) {
+          if (response.status === 403) window.location.href = '/login';
+          throw new Error('Ошибка загрузки слова');
+        }
+        const data = await response.json();
+        if (data.message) {
+          // Слов нет – завершаем тренировку
+          finishTraining();
+          return false;
+        }
+        currentWord = data.word;
+        totalWords = data.total;
+        remainingWords = data.remaining;
+        wordDisplay.innerText = currentWord.english;
+        progressDiv.innerText = `Слово ${totalWords - remainingWords} из ${totalWords}`;
+        translationInput.value = '';
+        // Показываем поле ввода и кнопку проверки
+        inputArea.classList.remove('hidden');
+        feedbackArea.classList.add('hidden');
+        translationInput.focus();
+        return true;
+      } catch (err) {
+        console.error(err);
+        alert('Ошибка при загрузке следующего слова');
+        return false;
+      }
+    }
+
+    // Проверка ответа
+    function checkTranslation() {
+      const userAnswer = translationInput.value.trim().toLowerCase();
+      const correctAnswer = currentWord.russian.toLowerCase();
+      const isCorrect = userAnswer === correctAnswer;
+      if (isCorrect) correctCount++;
+      // Показываем результат
+      feedbackMessage.className = 'message ' + (isCorrect ? 'correct' : 'incorrect');
+      feedbackMessage.innerText = isCorrect
+        ? '✅ Верно!'
+        : `❌ Неверно! Правильный перевод: ${currentWord.russian}`;
+      // Скрываем поле ввода, показываем блок оценки
+      inputArea.classList.add('hidden');
+      feedbackArea.classList.remove('hidden');
+      // Генерируем кнопки оценки
+      ratingButtonsDiv.innerHTML = '';
+      for (let i = 0; i <= 5; i++) {
+        const btn = document.createElement('button');
+        btn.innerText = i;
+        btn.classList.add('rating-btn');
+        btn.onclick = () => submitAnswer(i);
+        ratingButtonsDiv.appendChild(btn);
+      }
+    }
+
+    // Отправка оценки на сервер
+    async function submitAnswer(rating) {
+      try {
+        const response = await fetch(`/training/answer/${currentWord._id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          body: JSON.stringify({ rating })
+        });
+        if (!response.ok) {
+          const err = await response.json();
+          alert('Ошибка: ' + (err.message || 'не удалось отправить ответ'));
+          return;
+        }
+        // Успешно – переходим к следующему слову
+        const hasMore = await fetchNextWord();
+        if (!hasMore) {
+          finishTraining();
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Ошибка сети при отправке оценки');
+      }
+    }
+
+    // Завершение тренировки
+    function finishTraining() {
+      inputArea.classList.add('hidden');
+      feedbackArea.classList.add('hidden');
+      summaryDiv.classList.remove('hidden');
+      const summaryText = `Вы повторили ${totalWords} слов. Правильно: ${correctCount}.`;
+      document.getElementById('summaryStats').innerText = summaryText;
+    }
+
+    // Обработчик кнопки "Проверить"
+    checkButton.addEventListener('click', checkTranslation);
+    // Разрешаем нажатие Enter в поле ввода
+    translationInput.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') checkTranslation();
+    });
+
+    // Запуск тренировки
+    fetchNextWord();
+  </script>
+</body>
+</html>

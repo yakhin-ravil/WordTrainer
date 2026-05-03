@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Профиль учителя — WordTrainer</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<nav class="navbar">
+    <div class="container">
+        <a href="/teacher/dashboard" class="logo">WordTrainer <span style="font-size: 0.7rem; vertical-align: middle; opacity: 0.7; letter-spacing: 1px;">TEACHER</span></a>
+        <ul class="nav-links">
+            <li><a href="/teacher/dashboard">Группы</a></li>
+            <li><a href="/teacher/profile">Профиль</a></li>
+        </ul>
+    </div>
+</nav>
+
+<div class="container" style="margin-top: 2rem;">
+    <div class="page-header">
+        <h2>Мой профиль</h2>
+    </div>
+
+    <div style="display: flex; gap: 2rem; flex-wrap: wrap;">
+        <div class="card" style="flex: 1; min-width: 300px; height: fit-content;">
+            <div style="display: flex; align-items: center; gap: 1.5rem; margin-bottom: 2rem;">
+                <div id="userAvatar"
+                    style="width: 80px; height: 80px; border-radius: 50%; background-color: var(--primary); color: white; display: flex; align-items: center; justify-content: center; font-size: 2rem; font-weight: bold; text-transform: uppercase;">
+                    ?
+                </div>
+                <div>
+                    <h3 id="profName">Загрузка...</h3>
+                    <p id="profEmail" class="card-subtitle" style="margin-bottom: 4px;">email@example.com</p>
+                    <p class="card-subtitle">Преподаватель</p>
+                </div>
+            </div>
+
+            <button onclick="logout()" class="btn btn-outline"
+                style="width: 100%; color: var(--danger); border-color: var(--danger);">Выйти из аккаунта</button>
+        </div>
+
+        <div class="card" style="flex: 2; min-width: 300px;">
+            <h3 style="margin-bottom: 1.5rem;">Общая статистика</h3>
+
+            <div class="categories-grid" style="margin-bottom: 2rem;">
+                <div class="card" style="background-color: var(--bg-color); border: none; cursor: default;">
+                    <div class="card-title" id="totalGroups" style="font-size: 2.5rem; color: var(--primary);">0</div>
+                    <div class="card-subtitle">Всего групп</div>
+                </div>
+                <div class="card" style="background-color: var(--bg-color); border: none; cursor: default;">
+                    <div class="card-title" id="totalStudents" style="font-size: 2.5rem; color: var(--success);">0</div>
+                    <div class="card-subtitle">Всего учеников</div>
+                </div>
+            </div>
+
+            <h4 style="margin-bottom: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem;">Детально по группам</h4>
+            <div id="groupsList" style="display: flex; flex-direction: column; gap: 0.8rem;">
+                <p class="card-subtitle">Загрузка данных по группам...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const token = localStorage.getItem('token');
+    const userData = JSON.parse(localStorage.getItem('user'));
+
+    if (!token || !userData) window.location.href = '/login';
+
+    document.getElementById('profName').innerText = userData.fullName;
+    document.getElementById('profEmail').innerText = userData.email;
+    document.getElementById('userAvatar').innerText = userData.fullName.charAt(0);
+
+    async function loadTeacherStats() {
+        try {
+            // Запрашиваем список групп
+            const res = await fetch('/groups', {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const groups = await res.json();
+            
+            document.getElementById('totalGroups').innerText = groups.length;
+            
+            const groupsListContainer = document.getElementById('groupsList');
+            groupsListContainer.innerHTML = '';
+
+            let totalStudentsCount = 0;
+
+            const statsPromises = groups.map(async (group) => {
+                const sRes = await fetch(`/teacher/group/${group._id}/students`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const students = await sRes.json();
+                return { name: group.name, count: students.length };
+            });
+
+            const results = await Promise.all(statsPromises);
+
+            if (results.length === 0) {
+                groupsListContainer.innerHTML = '<p class="card-subtitle">У вас пока нет созданных групп</p>';
+                return;
+            }
+
+            results.forEach(item => {
+                totalStudentsCount += item.count;
+                const row = document.createElement('div');
+                row.style = "display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0; border-bottom: 1px dashed var(--border);";
+                row.innerHTML = `
+                    <span style="font-weight: 500;">${item.name}</span>
+                    <span class="card-subtitle" style="color: var(--text-main); font-weight: 600;">${item.count} чел.</span>
+                `;
+                groupsListContainer.appendChild(row);
+            });
+
+            document.getElementById('totalStudents').innerText = totalStudentsCount;
+
+        } catch (err) {
+            console.error('Ошибка загрузки статистики:', err);
+        }
+    }
+
+    function logout() {
+        localStorage.clear();
+        window.location.href = '/login';
+    }
+
+    loadTeacherStats();
+</script>
+</body>
+</html>

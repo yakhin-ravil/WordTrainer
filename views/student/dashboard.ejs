@@ -1,0 +1,130 @@
+<%- include('../partials/header') %>
+
+<div class="page-header">
+    <div>
+        <h2>Мой словарь</h2>
+        <p class="card-subtitle">Управляйте своими категориями слов</p>
+    </div>
+    <button class="btn" onclick="createCategory()">+ Новая категория</button>
+</div>
+
+<div id="reminderNotification" class="notification-banner" style="display: none; background-color: var(--surface-color); border-left: 4px solid #f59e0b; padding: 1rem; margin-bottom: 2rem; border-radius: 0 var(--radius) var(--radius) 0; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <div>
+            <span style="font-size: 1.2rem; margin-right: 10px;">🔔</span>
+            <strong>Пора заниматься!</strong> Сегодня нужно повторить такое количество слов: <span id="dueCountNotify" style="color: #f59e0b; font-weight: bold; font-size: 1.1rem;"></span>.
+        </div>
+        <a href="/training/quiz" class="btn" style="background-color: #f59e0b; color: white; text-decoration: none;">Начать</a>
+    </div>
+</div>
+
+<div id="categories" class="categories-grid">
+    </div>
+
+<script>
+    const token = localStorage.getItem('token');
+    if (!token) window.location.href = '/login';
+
+    async function loadStats() {
+        try {
+            const res = await fetch('/training/stats', {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (res.status === 403) return window.location.href = '/login';
+            if (!res.ok) throw new Error('Ошибка загрузки статистики');
+            
+            const stats = await res.json();
+            const notification = document.getElementById('reminderNotification');
+            
+            if (stats.dueToday > 0) {
+                document.getElementById('dueCountNotify').innerText = stats.dueToday;
+                notification.style.display = 'block';
+            }
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    async function loadCategories() {
+        try {
+            const res = await fetch('/categories', {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (!res.ok) throw new Error('Ошибка загрузки категорий');
+            
+            const categories = await res.json();
+            const container = document.getElementById('categories');
+            container.innerHTML = '';
+            
+            categories.forEach(cat => {
+            
+                const html = `
+                    <div class="card" onclick="window.location.href='/student/category?id=${cat._id}&name=${encodeURIComponent(cat.name)}'">
+                        <div style="flex-grow: 1;">
+                            <div class="card-title">${escapeHtml(cat.name)}</div>
+                            <div class="card-subtitle">Нажмите, чтобы открыть слова</div>
+                        </div>
+                        <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
+                            <button class="btn btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="event.stopPropagation(); editCategory('${cat._id}', '${escapeHtml(cat.name)}')">Ред.</button>
+                            <button class="btn btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.8rem; color: var(--danger); border-color: var(--danger);" onclick="event.stopPropagation(); deleteCategory('${cat._id}')">Удал.</button>
+                        </div>
+                    </div>
+                `;
+                container.insertAdjacentHTML('beforeend', html);
+            });
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    async function createCategory() {
+        const name = prompt('Название категории');
+        if (!name) return;
+        try {
+            const res = await fetch('/categories', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({ name })
+            });
+            if (res.ok) loadCategories();
+            else alert('Ошибка создания');
+        } catch (err) { console.error(err); }
+    }
+
+    async function editCategory(id, oldName) {
+        const newName = prompt('Новое название', oldName);
+        if (!newName || newName === oldName) return;
+        try {
+            const res = await fetch(`/categories/${id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({ name: newName })
+            });
+            if (res.ok) loadCategories();
+            else alert('Ошибка обновления');
+        } catch (err) { console.error(err); }
+    }
+
+    async function deleteCategory(id) {
+        if (!confirm('Удалить категорию и все ее слова?')) return;
+        try {
+            const res = await fetch(`/categories/${id}`, {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (res.ok) loadCategories();
+            else alert('Ошибка удаления');
+        } catch (err) { console.error(err); }
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return str.replace(/[&<>]/g, m => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[m]));
+    }
+
+    loadStats();
+    loadCategories();
+</script>
+
+</body>
+</html>
