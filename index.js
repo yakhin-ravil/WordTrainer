@@ -92,6 +92,12 @@ app.get('/training/quiz', (req, res) => {
     res.render('training-quiz');
 });
 
+// Маршруты для кроссвордов
+app.get('/training/crossword', (req, res) => {
+    res.render('training-crossword');
+});
+app.get('/training/crossword/data', checkAuth, checkStudent, TrainingController.getCrosswordData);
+
 // Статистика для учителя
 app.get('/teacher/group/:groupId/students', checkAuth, checkTeacher, TeacherController.getGroupStudentsStats);
 app.get('/teacher/student/:studentId/stats', checkAuth, checkTeacher, TeacherController.getStudentDetailedStats);

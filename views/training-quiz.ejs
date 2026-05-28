@@ -1,178 +1,239 @@
 <%- include('./partials/header') %>
 
-<div class="container">
-    <div class="card quiz-card">
-        <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem; font-size: 0.8rem; color: var(--card-subtitle);">
-            <span id="progressText">Выберите правильный перевод</span>
-            <span id="wordCounter"></span>
-        </div>
-        <div class="quiz-progress-container" style="height: 4px; margin-bottom: 1.5rem;">
-            <div id="progressBar"></div>
-        </div>
+    <div class="container">
+        <div class="card quiz-card">
+            <div
+                style="display: flex; justify-content: space-between; margin-bottom: 0.5rem; font-size: 0.8rem; color: var(--card-subtitle);">
+                <span id="progressText">Выберите правильный перевод</span>
+                <span id="wordCounter"></span>
+            </div>
+            <div class="quiz-progress-container" style="height: 4px; margin-bottom: 1.5rem;">
+                <div id="progressBar"></div>
+            </div>
 
-        <div class="question-box">
-            <h2 id="questionText">...</h2>
-        </div>
+            <div class="question-box">
+                <h2 id="questionText">...</h2>
+            </div>
 
-        <div id="optionsContainer" class="options-grid"></div>
+            <div id="optionsContainer" class="options-grid"></div>
 
-        <div id="feedbackArea" class="hidden" style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #f0f0f0;">
-            <h4 id="feedbackStatus"></h4>
-            <p id="ratingInstruction"></p> 
-            <div id="ratingButtons" class="rating-grid"></div>
-        </div>
+            <div id="feedbackArea" class="hidden"
+                style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #f0f0f0;">
+                <h4 id="feedbackStatus"></h4>
+                <p id="ratingInstruction"></p>
+                <div id="ratingButtons" class="rating-grid"></div>
+            </div>
 
-        <div id="errorMsg" class="error hidden"></div>
-        
-        <div style="margin-top: 1.5rem;">
-            <a href="/student/dashboard" style="font-size: 0.8rem; color: #999; text-decoration: none;">← выйти из тренировки</a>
+            <div id="errorMsg" class="error hidden"></div>
+
+            <div style="margin-top: 1.5rem;">
+                <a href="/student/dashboard" style="font-size: 0.8rem; color: #999; text-decoration: none;">← выйти из
+                    тренировки</a>
+            </div>
         </div>
     </div>
-</div>
 
-<script>
-    const token = localStorage.getItem('token');
-    let currentWordId = null;
-    let currentOffset = 0;
-    let totalDue = 0;
-    let answered = false;
+    <script>
+        const token = localStorage.getItem('token');
+        let currentWordId = null;
+        let currentOffset = 0;
+        let totalInSession = 0;
+        let totalOverall = 0
+        let answered = false;
 
-    const ratingData = {
-        correct: [
-            { q: 3, label: 'с трудом', class: 'btn-2' },   // Оранжевый
-            { q: 4, label: 'уверенно, но с заминкой', class: 'btn-4' },   // Светло-зеленый
-            { q: 5, label: 'мгновенно', class: 'btn-5' }   // Насыщенный зеленый
-        ],
-        incorrect: [
-            { q: 0, label: 'совсем не помню', class: 'btn-0' }, // Темно-красный
-            { q: 1, label: 'забыл', class: 'btn-1' },       // Красный
-            { q: 2, label: 'знакомо', class: 'btn-2' }      // Оранжевый
-        ]
-    };
+        let correctCount = 0;
+        let incorrectCount = 0;
+        let startTime = Date.now();
 
-    async function loadQuestion(offset) {
-        try {
+        const ratingData = {
+            correct: [
+                { q: 3, label: 'с трудом', class: 'btn-2' },   // Оранжевый
+                { q: 4, label: 'уверенно, но с заминкой', class: 'btn-4' },   // Светло-зеленый
+                { q: 5, label: 'мгновенно', class: 'btn-5' }   // Насыщенный зеленый
+            ],
+            incorrect: [
+                { q: 0, label: 'совсем не помню', class: 'btn-0' }, // Темно-красный
+                { q: 1, label: 'забыл', class: 'btn-1' },       // Красный
+                { q: 2, label: 'знакомо', class: 'btn-2' }      // Оранжевый
+            ]
+        };
+
+        async function loadQuestion(offset) {
+            try {
+                document.getElementById('feedbackArea').classList.add('hidden');
+
+                const res = await fetch(`/training/quiz/question?offset=${offset}`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (!res.ok) {
+                    const errorData = await res.json();
+                    return showCompletion(errorData.remainingOverall || 0);
+                }
+
+                const data = await res.json();
+                currentWordId = data.correctWordId;
+                currentOffset = offset;
+
+                totalInSession = data.totalDue; 
+                totalOverall = data.totalOverall; 
+                document.getElementById('progressBar').style.width = `${(offset / totalInSession) * 100}%`;
+
             
-            document.getElementById('feedbackArea').classList.add('hidden');
-            document.getElementById('ratingInstruction').innerText = '';
-            
-            const res = await fetch(`/training/quiz/question?offset=${offset}`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
+                const leftNow = totalOverall - offset;
+                document.getElementById('wordCounter').innerHTML =
+                    `${offset + 1} / ${totalInSession} <small style="opacity: 0.7">(всего осталось: ${leftNow})</small>`;
 
-            if (!res.ok) {
-                if (res.status === 400) return showCompletion();
-                throw new Error('Ошибка загрузки');
+                document.getElementById('questionText').innerText = data.question;
+                renderOptions(data.options);
+                answered = false;
+            } catch (err) {
+                console.error(err);
             }
-
-            const data = await res.json();
-            currentWordId = data.correctWordId;
-            currentOffset = offset;
-            if (totalDue === 0) totalDue = data.totalDue;
-
-            document.getElementById('progressBar').style.width = `${(offset / totalDue) * 100}%`;
-            document.getElementById('wordCounter').innerText = `${offset + 1} / ${totalDue}`;
-            document.getElementById('questionText').innerText = data.question;
-            
-            renderOptions(data.options);
-            answered = false;
-        } catch (err) {
-            console.error(err);
         }
-    }
 
-    function renderOptions(opts) {
-        const container = document.getElementById('optionsContainer');
-        container.innerHTML = '';
-        opts.forEach(opt => {
-            const btn = document.createElement('button');
-            btn.className = 'option-btn';
-            btn.innerText = opt;
-            btn.onclick = () => handleAnswer(opt, btn);
-            container.appendChild(btn);
-        });
-    }
-
-    async function handleAnswer(selected, btnElement) {
-        if (answered) return;
-        answered = true;
-
-        const res = await fetch('/training/quiz/check', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-            body: JSON.stringify({ wordId: currentWordId, selectedOption: selected })
-        });
-        
-        const data = await res.json();
-        
-        document.querySelectorAll('.option-btn').forEach(btn => {
-            btn.disabled = true;
-            if (btn.innerText === data.correctAnswer) btn.classList.add('correct');
-            if (btn === btnElement && !data.isCorrect) btn.classList.add('incorrect');
-        });
-
-        const feedbackArea = document.getElementById('feedbackArea');
-        const status = document.getElementById('feedbackStatus');
-        const instruction = document.getElementById('ratingInstruction');
-        const btnContainer = document.getElementById('ratingButtons');
-        
-        feedbackArea.classList.remove('hidden');
-        btnContainer.innerHTML = '';
-
-        if (data.isCorrect) {
-            status.innerHTML = '<span style="color: var(--success)">Верно!</span>';
-            instruction.innerText = 'Насколько легко было вспомнить слово? Ваш ответ поможет алгоритму рассчитать идеальный интервал повторения.';
-            renderRatingSet(ratingData.correct);
-        } else {
-            status.innerHTML = `<span style="color: var(--danger)">Это было "${data.correctAnswer}"</span>`;
-            instruction.innerText = 'Почему не удалось вспомнить слово? Ваш выбор определит, как скоро слово вернется в тренировку.';
-            renderRatingSet(ratingData.incorrect);
+        function renderOptions(opts) {
+            const container = document.getElementById('optionsContainer');
+            container.innerHTML = '';
+            opts.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn';
+                btn.innerText = opt;
+                btn.onclick = () => handleAnswer(opt, btn);
+                container.appendChild(btn);
+            });
         }
-    }
 
-    function renderRatingSet(set) {
-        const btnContainer = document.getElementById('ratingButtons');
-        set.forEach(item => {
-            const btn = document.createElement('button');
-            btn.className = `rating-btn-sm2 ${item.class}`;
-            btn.innerText = item.label;
-            btn.onclick = () => submitRating(item.q);
-            btnContainer.appendChild(btn);
-        });
-    }
+        async function handleAnswer(selected, btnElement) {
+            if (answered) return;
+            answered = true;
 
-    async function submitRating(quality) {
-        document.getElementById('feedbackArea').classList.add('hidden');
-
-        try {
-            await fetch(`/training/answer/${currentWordId}`, {
+            const res = await fetch('/training/quiz/check', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                body: JSON.stringify({ rating: quality })
+                body: JSON.stringify({ wordId: currentWordId, selectedOption: selected })
             });
 
-            const nextOffset = currentOffset + 1;
-            if (nextOffset < totalDue) {
-                loadQuestion(nextOffset);
-            } else {
-                showCompletion();
-            }
-        } catch (err) {
-            alert('Ошибка сети');
-            document.getElementById('feedbackArea').classList.remove('hidden');
-        }
-    }
+            const data = await res.json();
 
-    function showCompletion() {
-        document.querySelector('.quiz-card').innerHTML = `
-            <div style="padding: 2rem 0; text-align: center;">
-                <h1 style="font-size: 3rem;">🌟</h1>
-                <h3>Готово!</h3>
-                <p style="color: var(--card-subtitle); margin-bottom: 1.5rem;">Все слова повторены.</p>
-                <a href="/student/dashboard" class="btn btn-primary">В личный кабинет</a>
+            if (data.isCorrect) {
+                correctCount++;
+            } else {
+                incorrectCount++;
+            }
+
+            document.querySelectorAll('.option-btn').forEach(btn => {
+                btn.disabled = true;
+                if (btn.innerText === data.correctAnswer) btn.classList.add('correct');
+                if (btn === btnElement && !data.isCorrect) btn.classList.add('incorrect');
+            });
+
+            const feedbackArea = document.getElementById('feedbackArea');
+            const status = document.getElementById('feedbackStatus');
+            const instruction = document.getElementById('ratingInstruction');
+            const btnContainer = document.getElementById('ratingButtons');
+
+            feedbackArea.classList.remove('hidden');
+            btnContainer.innerHTML = '';
+
+            if (data.isCorrect) {
+                status.innerHTML = '<span style="color: var(--success)">Верно!</span>';
+                instruction.innerText = 'Насколько легко было вспомнить слово? Ваш ответ поможет алгоритму рассчитать идеальный интервал повторения.';
+                renderRatingSet(ratingData.correct);
+            } else {
+                status.innerHTML = `<span style="color: var(--danger)">Это было "${data.correctAnswer}"</span>`;
+                instruction.innerText = 'Почему не удалось вспомнить слово? Ваш выбор определит, как скоро слово вернется в тренировку.';
+                renderRatingSet(ratingData.incorrect);
+            }
+        }
+
+        function renderRatingSet(set) {
+            const btnContainer = document.getElementById('ratingButtons');
+            set.forEach(item => {
+                const btn = document.createElement('button');
+                btn.className = `rating-btn-sm2 ${item.class}`;
+                btn.innerText = item.label;
+                btn.onclick = () => submitRating(item.q);
+                btnContainer.appendChild(btn);
+            });
+        }
+
+        async function submitRating(quality) {
+            document.getElementById('feedbackArea').classList.add('hidden');
+            try {
+                await fetch(`/training/answer/${currentWordId}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify({ rating: quality })
+                });
+
+                const nextOffset = currentOffset + 1;
+                if (nextOffset < totalInSession) {
+                    loadQuestion(nextOffset);
+                } else {
+                    
+                    showCompletion(totalOverall - totalInSession);
+                }
+            } catch (err) {
+                Toast.fire({ icon: 'error', title: 'Ошибка сети' });
+            }
+        }
+
+        
+        function formatDuration(ms) {
+            const totalSeconds = Math.floor(ms / 1000);
+            const minutes = Math.floor(totalSeconds / 60);
+            const seconds = totalSeconds % 60;
+
+            if (minutes > 0) {
+                return `${minutes} мин. ${seconds} сек.`;
+            }
+            return `${seconds} сек.`;
+        }
+
+        function showCompletion(remaining) {
+            const hasMore = remaining > 0;
+            const duration = formatDuration(Date.now() - startTime); 
+
+            document.querySelector('.quiz-card').innerHTML = `
+            <div style="padding: 1rem 0; text-align: center;">
+                <h1 style="font-size: 3rem; margin-bottom: 0.5rem;">${hasMore ? '🎯' : '🎉'}</h1>
+                <h3 style="margin-bottom: 1.5rem;">${hasMore ? 'Мини-сессия окончена!' : 'Все слова повторены!'}</h3>
+                
+                <div style="background: #f8f9fa; border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem; text-align: left;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 0.8rem;">
+                        <span style="color: var(--card-subtitle);">Правильных ответов:</span>
+                        <strong style="color: var(--success);">${correctCount}</strong>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 0.8rem;">
+                        <span style="color: var(--card-subtitle);">Ошибок:</span>
+                        <strong style="color: var(--danger);">${incorrectCount}</strong>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; padding-top: 0.8rem; border-top: 1px solid #eee;">
+                        <span style="color: var(--card-subtitle);">Время сессии:</span>
+                        <strong>${duration}</strong>
+                    </div>
+                </div>
+
+                <p style="color: var(--card-subtitle); margin-bottom: 1.5rem;">
+                    ${hasMore
+                    ? `В очереди на сегодня осталось еще <b>${remaining}</b> слов.`
+                    : 'Вы отлично поработали, возвращайтесь завтра!'}
+                </p>
+                
+                <div style="display: flex; flex-direction: column; gap: 10px;">
+                    ${hasMore ? `
+                        <button onclick="window.location.reload()" class="btn btn-primary" style="padding: 1rem;">Повторить ещё</button>
+                        <a href="/student/dashboard" class="btn btn-outline" style="padding: 1rem;">Я устал, закончить</a>
+                    ` : `
+                        <a href="/student/dashboard" class="btn btn-primary" style="padding: 1rem;">В личный кабинет</a>
+                    `}
+                </div>
             </div>
         `;
-    }
+        }
 
-    loadQuestion(0);
-</script>
+        loadQuestion(0);
+
+        loadQuestion(0);
+    </script>

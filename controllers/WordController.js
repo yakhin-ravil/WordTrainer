@@ -64,15 +64,40 @@ export const addWord = async (req, res) => {
 
 export const getMyWords = async (req, res) => {
     try {
-        const { categoryId, status } = req.query;
+        // Достаем sortBy из параметров запроса
+        const { categoryId, status, search, sortBy } = req.query;
         const filter = { student: req.userId };
+        
         if (categoryId) filter.category = categoryId;
         if (status) filter.status = status;
 
-        const words = await WordModel.find(filter)
-            .populate('category', 'name')
-            .sort({ createdAt: -1 }); 
+        if (search) {
+            filter.$or = [
+                { english: { $regex: search, $options: 'i' } },
+                { russian: { $regex: search, $options: 'i' } }
+            ];
+        }
 
+        // Логика сортировки
+        let sortConfig = { createdAt: -1 }; // По умолчанию: сначала новые
+        
+        if (sortBy === 'oldest') {
+            sortConfig = { createdAt: 1 }; // Сначала старые
+        } else if (sortBy === 'alphabet') {
+            sortConfig = { english: 1 }; // По алфавиту (A-Z)
+        }
+
+        const query = WordModel.find(filter)
+            .populate('category', 'name')
+            .sort(sortConfig);
+
+        // Ограничим выдачу 20 словами ТОЛЬКО если мы не внутри конкретной категории 
+        // (чтобы при сортировке по алфавиту внутри категории выводились все слова)
+        if (!categoryId) {
+            query.limit(20);
+        }
+
+        const words = await query.exec();
         res.json(words);
     } catch (err) {
         console.error(err);

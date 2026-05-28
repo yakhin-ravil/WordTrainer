@@ -1,130 +1,376 @@
 <%- include('../partials/header') %>
 
-<div class="page-header">
-    <div>
-        <h2>Мой словарь</h2>
-        <p class="card-subtitle">Управляйте своими категориями слов</p>
-    </div>
-    <button class="btn" onclick="createCategory()">+ Новая категория</button>
-</div>
 
-<div id="reminderNotification" class="notification-banner" style="display: none; background-color: var(--surface-color); border-left: 4px solid #f59e0b; padding: 1rem; margin-bottom: 2rem; border-radius: 0 var(--radius) var(--radius) 0; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
-    <div style="display: flex; justify-content: space-between; align-items: center;">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+    <div class="page-header">
         <div>
-            <span style="font-size: 1.2rem; margin-right: 10px;">🔔</span>
-            <strong>Пора заниматься!</strong> Сегодня нужно повторить такое количество слов: <span id="dueCountNotify" style="color: #f59e0b; font-weight: bold; font-size: 1.1rem;"></span>.
+            <h2>Мой словарь</h2>
+            <p class="card-subtitle">Управляйте своими категориями слов</p>
         </div>
-        <a href="/training/quiz" class="btn" style="background-color: #f59e0b; color: white; text-decoration: none;">Начать</a>
-    </div>
-</div>
 
-<div id="categories" class="categories-grid">
+        <button class="btn" onclick="openCategoryModal('create')">+ Новая категория</button>
     </div>
 
-<script>
-    const token = localStorage.getItem('token');
-    if (!token) window.location.href = '/login';
+    <div class="search-container" style="margin-bottom: 2rem; position: relative;">
+        <input type="text" id="globalSearchInput" placeholder="Поиск слов на английском или русском..."
+            autocomplete="off" oninput="debounceGlobalSearch()">
+        <div id="searchResults" class="search-results"></div>
+    </div>
 
-    async function loadStats() {
-        try {
-            const res = await fetch('/training/stats', {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (res.status === 403) return window.location.href = '/login';
-            if (!res.ok) throw new Error('Ошибка загрузки статистики');
-            
-            const stats = await res.json();
-            const notification = document.getElementById('reminderNotification');
-            
-            if (stats.dueToday > 0) {
-                document.getElementById('dueCountNotify').innerText = stats.dueToday;
-                notification.style.display = 'block';
-            }
-        } catch (err) {
-            console.error(err);
+    <div id="reminderNotification" class="notification-banner"
+        style="display: none; background-color: var(--surface-color); border-left: 4px solid #f59e0b; padding: 1rem; margin-bottom: 2rem; border-radius: 0 var(--radius) var(--radius) 0; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <span style="font-size: 1.2rem; margin-right: 10px;">🔔</span>
+                <strong>Пора заниматься!</strong> Нужно повторить такое количество слов: <span id="dueCountNotify"
+                    style="color: #f59e0b; font-weight: bold; font-size: 1.1rem;"></span>.
+            </div>
+            <a href="/training/quiz" class="btn"
+                style="background-color: #f59e0b; color: white; text-decoration: none;">Начать</a>
+        </div>
+    </div>
+
+    <div id="categories" class="categories-grid"></div>
+
+
+    <style>
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
         }
-    }
 
-    async function loadCategories() {
-        try {
-            const res = await fetch('/categories', {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (!res.ok) throw new Error('Ошибка загрузки категорий');
-            
-            const categories = await res.json();
-            const container = document.getElementById('categories');
-            container.innerHTML = '';
-            
-            categories.forEach(cat => {
-            
-                const html = `
+        .modal-content {
+            background: white;
+            padding: 25px;
+            border-radius: var(--radius);
+            width: 400px;
+            max-width: 90%;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+
+        .modal-content label {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 500;
+        }
+
+        .modal-content input {
+            width: 100%;
+            margin-bottom: 20px;
+            padding: 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            box-sizing: border-box;
+            font-size: 1rem;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 12px;
+        }
+
+        .search-container input {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid var(--border);
+            border-radius: var(--radius);
+            font-size: 1.1rem;
+            box-sizing: border-box;
+            transition: border-color 0.2s;
+        }
+
+        .search-container input:focus {
+            border-color: #3b82f6;
+            /* Твой основной цвет, если он другой - поменяй */
+            outline: none;
+        }
+
+        .search-results {
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 10px;
+            background: white;
+            border-radius: var(--radius);
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .search-result-card {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 15px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .search-result-card:hover {
+            background: #f1f5f9;
+            border-color: #cbd5e1;
+            transform: translateY(-1px);
+        }
+
+        .search-result-category {
+            background: #e2e8f0;
+            color: #475569;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 500;
+        }
+    </style>
+
+
+    <div id="categoryModal" class="modal">
+        <div class="modal-content">
+            <h3 id="modalTitle" style="margin-bottom: 20px;">Новая категория</h3>
+            <label>Название категории</label>
+            <input type="text" id="categoryNameInput" placeholder="Например: Путешествия" autocomplete="off">
+
+            <div class="modal-actions">
+                <button class="btn" id="saveCategoryBtn" style="flex: 2;">Сохранить</button>
+                <button class="btn btn-outline" onclick="closeCategoryModal()" style="flex: 1;">Отмена</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('token');
+        if (!token) window.location.href = '/login';
+
+
+        const Toast = Swal.mixin({
+            toast: true,
+            position: 'top-end',
+            showConfirmButton: false,
+            timer: 3000,
+            timerProgressBar: true
+        });
+
+        let currentMode = 'create';
+        let currentEditId = null;
+
+
+        function openCategoryModal(mode, id = null, name = '') {
+            currentMode = mode;
+            currentEditId = id;
+            document.getElementById('modalTitle').innerText = mode === 'create' ? 'Новая категория' : 'Редактировать категорию';
+            document.getElementById('categoryNameInput').value = name;
+            document.getElementById('categoryModal').style.display = 'flex';
+            document.getElementById('categoryNameInput').focus();
+        }
+
+        function closeCategoryModal() {
+            document.getElementById('categoryModal').style.display = 'none';
+            document.getElementById('categoryNameInput').value = '';
+        }
+
+
+        window.onclick = function (event) {
+            const modal = document.getElementById('categoryModal');
+            if (event.target == modal) closeCategoryModal();
+        }
+
+
+        document.getElementById('saveCategoryBtn').addEventListener('click', async () => {
+            const name = document.getElementById('categoryNameInput').value.trim();
+
+            if (!name) {
+                return Toast.fire({ icon: 'warning', title: 'Введите название' });
+            }
+
+            try {
+                const url = currentMode === 'create' ? '/categories' : `/categories/${currentEditId}`;
+                const method = currentMode === 'create' ? 'POST' : 'PATCH';
+
+                const res = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify({ name })
+                });
+
+                if (res.ok) {
+                    closeCategoryModal();
+                    loadCategories();
+                    Toast.fire({ icon: 'success', title: currentMode === 'create' ? 'Создано!' : 'Обновлено!' });
+                } else {
+                    const data = await res.json();
+                    Swal.fire({ icon: 'error', title: 'Ошибка', text: data.message || 'Не удалось сохранить' });
+                }
+            } catch (err) {
+                console.error(err);
+                Toast.fire({ icon: 'error', title: 'Ошибка соединения' });
+            }
+        });
+
+
+        async function loadStats() {
+            try {
+                const res = await fetch('/training/stats', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (res.status === 403) return window.location.href = '/login';
+
+                const stats = await res.json();
+                const notification = document.getElementById('reminderNotification');
+
+                if (stats.dueToday > 0) {
+                    document.getElementById('dueCountNotify').innerText = stats.dueToday;
+                    notification.style.display = 'block';
+                }
+            } catch (err) { console.error(err); }
+        }
+
+        async function loadCategories() {
+            try {
+                const res = await fetch('/categories', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const categories = await res.json();
+                const container = document.getElementById('categories');
+                container.innerHTML = '';
+
+                categories.forEach(cat => {
+                    const html = `
                     <div class="card" onclick="window.location.href='/student/category?id=${cat._id}&name=${encodeURIComponent(cat.name)}'">
                         <div style="flex-grow: 1;">
                             <div class="card-title">${escapeHtml(cat.name)}</div>
                             <div class="card-subtitle">Нажмите, чтобы открыть слова</div>
                         </div>
                         <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
-                            <button class="btn btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="event.stopPropagation(); editCategory('${cat._id}', '${escapeHtml(cat.name)}')">Ред.</button>
-                            <button class="btn btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.8rem; color: var(--danger); border-color: var(--danger);" onclick="event.stopPropagation(); deleteCategory('${cat._id}')">Удал.</button>
+                            <button class="btn btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;" 
+                                onclick="event.stopPropagation(); openCategoryModal('edit', '${cat._id}', '${escapeHtml(cat.name)}')">Ред.</button>
+                            <button class="btn btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.8rem; color: var(--danger); border-color: var(--danger);" 
+                                onclick="event.stopPropagation(); deleteCategory('${cat._id}')">Удал.</button>
                         </div>
                     </div>
                 `;
-                container.insertAdjacentHTML('beforeend', html);
-            });
-        } catch (err) {
-            console.error(err);
+                    container.insertAdjacentHTML('beforeend', html);
+                });
+            } catch (err) { console.error(err); }
         }
-    }
 
-    async function createCategory() {
-        const name = prompt('Название категории');
-        if (!name) return;
-        try {
-            const res = await fetch('/categories', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                body: JSON.stringify({ name })
+
+        async function deleteCategory(id) {
+            const result = await Swal.fire({
+                title: 'Удалить категорию?',
+                text: "Все слова в этой категории будут удалены навсегда!",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#ef4444',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: 'Да, удалить',
+                cancelButtonText: 'Отмена'
             });
-            if (res.ok) loadCategories();
-            else alert('Ошибка создания');
-        } catch (err) { console.error(err); }
-    }
 
-    async function editCategory(id, oldName) {
-        const newName = prompt('Новое название', oldName);
-        if (!newName || newName === oldName) return;
-        try {
-            const res = await fetch(`/categories/${id}`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                body: JSON.stringify({ name: newName })
+            if (result.isConfirmed) {
+                try {
+                    const res = await fetch(`/categories/${id}`, {
+                        method: 'DELETE',
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    });
+                    if (res.ok) {
+                        loadCategories();
+                        Toast.fire({ icon: 'success', title: 'Удалено' });
+                    } else {
+                        Toast.fire({ icon: 'error', title: 'Ошибка при удалении' });
+                    }
+                } catch (err) { console.error(err); }
+            }
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return str.replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
+        }
+
+        let globalSearchTimeout = null;
+
+        function debounceGlobalSearch() {
+            clearTimeout(globalSearchTimeout);
+            const query = document.getElementById('globalSearchInput').value.trim();
+            const resultsContainer = document.getElementById('searchResults');
+
+            if (query.length === 0) {
+                resultsContainer.style.display = 'none';
+                resultsContainer.innerHTML = '';
+                return;
+            }
+
+            // Ждем 400мс после того, как пользователь перестанет печатать
+            globalSearchTimeout = setTimeout(() => {
+                performGlobalSearch(query);
+            }, 400);
+        }
+
+        async function performGlobalSearch(query) {
+            const resultsContainer = document.getElementById('searchResults');
+            resultsContainer.style.display = 'flex';
+            resultsContainer.innerHTML = '<div style="padding: 10px; color: var(--text-muted);">Поиск...</div>';
+
+            try {
+                const res = await fetch(`/words?search=${encodeURIComponent(query)}`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (!res.ok) throw new Error('Ошибка сети');
+                const words = await res.json();
+
+                renderSearchResults(words);
+            } catch (err) {
+                console.error(err);
+                resultsContainer.innerHTML = '<div style="padding: 10px; color: #ef4444;">Ошибка при поиске</div>';
+            }
+        }
+
+        function renderSearchResults(words) {
+            const resultsContainer = document.getElementById('searchResults');
+
+            if (words.length === 0) {
+                resultsContainer.innerHTML = '<div style="padding: 10px; color: var(--text-muted);">Слова не найдены</div>';
+                return;
+            }
+
+            let html = '';
+            words.forEach(word => {
+                const categoryName = word.category ? word.category.name : 'Удаленная категория';
+                const categoryId = word.category ? word.category._id : '';
+
+                // При клике на плашку переходим в категорию этого слова
+                html += `
+            <div class="search-result-card" onclick="if('${categoryId}') window.location.href='/student/category?id=${categoryId}&name=${encodeURIComponent(categoryName)}'">
+                <div style="flex-grow: 1;">
+                    <span style="font-weight: bold; font-size: 1.1rem; color: #0f172a; margin-right: 8px;">${escapeHtml(word.english)}</span>
+                    <span style="color: #64748b;">— ${escapeHtml(word.russian)}</span>
+                </div>
+                <div class="search-result-category">
+                    ${escapeHtml(categoryName)}
+                </div>
+            </div>
+        `;
             });
-            if (res.ok) loadCategories();
-            else alert('Ошибка обновления');
-        } catch (err) { console.error(err); }
-    }
 
-    async function deleteCategory(id) {
-        if (!confirm('Удалить категорию и все ее слова?')) return;
-        try {
-            const res = await fetch(`/categories/${id}`, {
-                method: 'DELETE',
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (res.ok) loadCategories();
-            else alert('Ошибка удаления');
-        } catch (err) { console.error(err); }
-    }
+            resultsContainer.innerHTML = html;
+        }
 
-    function escapeHtml(str) {
-        if (!str) return '';
-        return str.replace(/[&<>]/g, m => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[m]));
-    }
+        loadStats();
+        loadCategories();
+    </script>
+    </body>
 
-    loadStats();
-    loadCategories();
-</script>
-
-</body>
-</html>
+    </html>

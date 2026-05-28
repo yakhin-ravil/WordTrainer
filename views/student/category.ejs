@@ -1,12 +1,22 @@
 <%- include('../partials/header') %>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <div class="page-header">
+    <div class="page-header" style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
         <div>
             <a href="/student/dashboard" style="color: var(--text-muted); text-decoration: none; font-size: 0.9rem;">←
                 Назад к словарю</a>
             <h2 style="margin-top: 0.5rem;" id="categoryTitle">Загрузка...</h2>
         </div>
-        <button class="btn" onclick="openWordModal('add')">+ Добавить слово</button>
+        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <select id="sortFilter" onchange="showWords()"
+                style="padding: 10px 15px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem; background: white; cursor: pointer; outline: none; color: var(--text-main);">
+                <option value="newest">Сначала новые (по умолчанию)</option>
+                <option value="oldest">Сначала старые</option>
+                <option value="alphabet">По алфавиту (A-Z)</option>
+                <option value="learning">Только изучаемые (📖)</option>
+                <option value="learned">Только выученные (✅)</option>
+            </select>
+            <button class="btn" onclick="openWordModal('add')">+ Добавить слово</button>
+        </div>
     </div>
 
     <div id="wordsList" class="words-grid"></div>
@@ -135,10 +145,10 @@
     </div>
 
     <script>
-        // Конфиг для красивых уведомлений
+
         const Toast = Swal.mixin({
             toast: true,
-            position: 'top-end', // Появляется справа сверху
+            position: 'top-end',
             showConfirmButton: false,
             timer: 3000,
             timerProgressBar: true,
@@ -158,9 +168,9 @@
 
         let modalMode = 'add';
         let currentEditWordId = null;
-        let searchTimeout = null; // Для хранения таймера debounce
+        let searchTimeout = null;
 
-        // --- ФУНКЦИЯ ДЛЯ ЗАДЕРЖКИ (DEBOUNCE) ---
+
         function debouncedSearch() {
             clearTimeout(searchTimeout);
             const english = document.getElementById('enInput').value.trim();
@@ -176,18 +186,37 @@
             }, 500); // Ищем через 0.5 сек после остановки ввода
         }
 
-        // --- ЗАГРУЗКА СПИСКА СЛОВ ---
+
         async function showWords() {
             if (!categoryId) return;
+
+            // Получаем выбранное значение из селекта
+            const filterVal = document.getElementById('sortFilter').value;
+
+            // Формируем базовый URL
+            let fetchUrl = `/words?categoryId=${categoryId}`;
+
+            // Подставляем параметры в зависимости от выбора
+            if (filterVal === 'learning') fetchUrl += '&status=learning';
+            if (filterVal === 'learned') fetchUrl += '&status=learned';
+            if (filterVal === 'newest') fetchUrl += '&sortBy=newest';
+            if (filterVal === 'oldest') fetchUrl += '&sortBy=oldest';
+            if (filterVal === 'alphabet') fetchUrl += '&sortBy=alphabet';
+
             try {
-                const res = await fetch(`/words?categoryId=${categoryId}`, {
+                const res = await fetch(fetchUrl, {
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
                 const words = await res.json();
                 const container = document.getElementById('wordsList');
 
+                // Проверка на пустоту с динамическим текстом
                 if (words.length === 0) {
-                    container.innerHTML = '<p style="color: var(--text-muted); grid-column: 1 / -1;">Ваш словарь пуст.</p>';
+                    const message = (filterVal === 'learning' || filterVal === 'learned')
+                        ? 'Слов не найдено.'
+                        : 'Ваш словарь пуст.';
+
+                    container.innerHTML = `<p style="color: var(--text-muted); grid-column: 1 / -1;">${message}</p>`;
                     return;
                 }
 
@@ -195,26 +224,26 @@
                 words.forEach(word => {
                     const isLearned = word.status === 'learned';
                     html += `
-                    <div class="word-card" style="${isLearned ? 'opacity: 0.7; border-left: 4px solid #10b981;' : ''}">
-                        <div>
-                            <span class="word-en">${escapeHtml(word.english)}</span>
-                            <span class="word-ru">— ${escapeHtml(word.russian)}</span>
-                        </div>
-                        <div class="word-actions">
-                            <button title="Статус" onclick="toggleWordStatus('${word._id}', '${word.status}')">
-                                ${isLearned ? '✅' : '📖'}
-                            </button>
-                            <button title="Редактировать" onclick="openWordModal('edit', '${word._id}', '${escapeHtml(word.english)}', '${escapeHtml(word.russian)}')">✏️</button>
-                            <button title="Удалить" onclick="deleteWord('${word._id}')">🗑️</button>
-                        </div>
-                    </div>
-                `;
+            <div class="word-card" style="${isLearned ? 'opacity: 0.7; border-left: 4px solid #10b981;' : ''}">
+                <div>
+                    <span class="word-en">${escapeHtml(word.english)}</span>
+                    <span class="word-ru">— ${escapeHtml(word.russian)}</span>
+                </div>
+                <div class="word-actions">
+                    <button title="Статус" onclick="toggleWordStatus('${word._id}', '${word.status}')">
+                        ${isLearned ? '✅' : '📖'}
+                    </button>
+                    <button title="Редактировать" onclick="openWordModal('edit', '${word._id}', '${escapeHtml(word.english)}', '${escapeHtml(word.russian)}')">✏️</button>
+                    <button title="Удалить" onclick="deleteWord('${word._id}')">🗑️</button>
+                </div>
+            </div>
+        `;
                 });
                 container.innerHTML = html;
             } catch (err) { console.error('Ошибка загрузки слов:', err); }
         }
 
-        // --- УПРАВЛЕНИЕ МОДАЛКОЙ ---
+
         function openWordModal(mode, wordId = null, en = '', ru = '') {
             modalMode = mode;
             currentEditWordId = wordId;
@@ -227,7 +256,7 @@
             document.getElementById('wordModal').style.display = 'flex';
             document.getElementById('enInput').focus();
 
-            // Если мы в режиме редактирования, сразу подгружаем варианты
+
             if (en) fetchTranslations();
         }
 
@@ -236,7 +265,7 @@
             clearTimeout(searchTimeout);
         }
 
-        // --- ЛОГИКА ПЕРЕВОДА (ВЫНЕСЕНА В ОТДЕЛЬНУЮ ФУНКЦИЮ) ---
+
         async function fetchTranslations() {
             const english = document.getElementById('enInput').value.trim();
             if (!english) return;
@@ -299,10 +328,10 @@
             }
         }
 
-        // Кнопка 🔄 теперь просто принудительно вызывает поиск
+
         document.getElementById('translateBtn').addEventListener('click', fetchTranslations);
 
-        // --- СОХРАНЕНИЕ ---
+
         document.getElementById('saveWordBtn').addEventListener('click', async () => {
             const english = document.getElementById('enInput').value.trim();
             const russian = document.getElementById('ruInput').value.trim();
@@ -332,11 +361,11 @@
                     });
                 }
             } catch (err) {
-                Toast.fire({ icon: 'error', title: 'Ошибка сети' });
+                Toast.fire({ icon: 'error', title: 'Такое слово уже присутствует' });
             }
         });
 
-        // --- УДАЛЕНИЕ И СТАТУС ---
+
         async function deleteWord(id) {
             const result = await Swal.fire({
                 title: 'Удалить слово?',
