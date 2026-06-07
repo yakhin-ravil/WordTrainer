@@ -1,0 +1,327 @@
+<%- include('../partials/header') %>
+
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+<div class="container" style="margin-top: 2rem; margin-bottom: 3rem;">
+    <div class="page-header" style="margin-bottom: 2rem; display: block;">
+        <a href="/teacher/dashboard" class="btn btn-outline" style="margin-bottom: 1rem; padding: 0.4rem 0.8rem; font-size: 0.9rem;">← Назад к группам</a>
+        <h1>📅 Управление расписанием группы</h1>
+        <p class="card-subtitle" style="font-size: 1rem; margin-top: 0.5rem;">Добавляйте новые занятия и контролируйте текущую сетку уроков.</p>
+    </div>
+
+    <div class="schedule-workspace">
+        
+        <div class="workspace-sidebar">
+            <div class="card" style="cursor: default; padding: 1.8rem;">
+                <h3 style="margin-bottom: 1.5rem; color: var(--text-main);">Добавить занятие</h3>
+                <form id="addLessonForm" onsubmit="createNewLesson(event)">
+                    
+                    <div class="form-group">
+                        <label for="lessonDate">Дата занятия</label>
+                        <input type="date" id="lessonDate" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="lessonNumber">Номер урока / пары</label>
+                        <input type="number" id="lessonNumber" min="1" max="10" placeholder="Например: 1" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="lessonTime">Время проведения</label>
+                        <input type="text" id="lessonTime" placeholder="10:00 - 11:30" maxlength="15" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="lessonTitle">Тема занятия / Предмет</label>
+                        <input type="text" id="lessonTitle" placeholder="Например: Present Simple" maxlength="30" required>
+                        <small style="color: var(--text-muted); font-size: 0.75rem; display: block; margin-top: 4px;">Максимум 30 символов</small>
+                    </div>
+
+                    <button type="submit" class="btn" style="width: 100%; margin-top: 1rem;">Сохранить занятие</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="workspace-content">
+            <div class="card" style="cursor: default; padding: 2rem; min-height: 400px;">
+                <h3 style="margin-bottom: 1.5rem; color: var(--text-main);">Текущее расписание</h3>
+                <div id="scheduleContainer">
+                    <div style="text-align: center; color: var(--text-muted);">Загрузка данных...</div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<style>
+    .schedule-workspace {
+        display: grid;
+        grid-template-columns: 350px 1fr;
+        gap: 2rem;
+        align-items: start;
+    }
+
+    .form-group {
+        margin-bottom: 1.2rem;
+    }
+    .form-group label {
+        display: block;
+        font-weight: 500;
+        font-size: 0.9rem;
+        margin-bottom: 0.4rem;
+        color: var(--text-main);
+    }
+    .form-group input {
+        width: 100%;
+        padding: 0.6rem 0.8rem;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        font-family: inherit;
+        font-size: 0.95rem;
+        color: var(--text-main);
+        background-color: var(--bg-color);
+        transition: var(--transition);
+    }
+    .form-group input:focus {
+        outline: none;
+        border-color: var(--primary);
+        background-color: #fff;
+    }
+
+    .teacher-table {
+        width: 100%;
+        border-collapse: collapse;
+        background-color: var(--surface-color);
+    }
+    .teacher-table th, .teacher-table td {
+        border: 1px solid var(--border);
+        padding: 14px;
+        text-align: left;
+        color: var(--text-main);
+    }
+    .teacher-table th {
+        background-color: var(--bg-color);
+        font-weight: 600;
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: var(--text-muted);
+    }
+
+    .lessons-inline-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .lesson-item-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: var(--bg-color);
+        border: 1px solid var(--border);
+        padding: 12px 16px;
+        border-radius: 8px;
+    }
+
+    .btn-delete {
+        background: none;
+        border: 1px solid var(--border);
+        color: var(--danger);
+        padding: 0.4rem 0.8rem;
+        border-radius: 6px;
+        font-size: 0.85rem;
+        cursor: pointer;
+        font-weight: 500;
+        transition: var(--transition);
+    }
+    .btn-delete:hover {
+        background-color: var(--danger);
+        color: white;
+        border-color: var(--danger);
+    }
+
+    @media (max-width: 992px) {
+        .schedule-workspace {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+<script>
+    const token = localStorage.getItem('token');
+    if (!token) window.location.href = '/login';
+
+    const groupId = "<%= groupId %>";
+
+    const Toast = Swal.mixin({
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 3000,
+        timerProgressBar: true
+    });
+
+    const timeInput = document.getElementById('lessonTime');
+    timeInput.addEventListener('input', function (e) {
+        let val = e.target.value.replace(/\D/g, '');
+        
+        let formatted = '';
+        if (val.length > 0) {
+            formatted += val.substring(0, 2); 
+        }
+        if (val.length > 2) {
+            formatted += ':' + val.substring(2, 4); 
+        }
+        if (val.length > 4) {
+            formatted += ' - ' + val.substring(4, 6);
+        }
+        if (val.length > 6) {
+            formatted += ':' + val.substring(6, 8);
+        }
+        
+        e.target.value = formatted;
+    });
+
+    async function fetchSchedule() {
+        try {
+            const res = await fetch(`/groups/${groupId}/schedule`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (!res.ok) throw new Error('Ошибка получения данных');
+            const data = await res.json();
+            renderScheduleTable(data);
+        } catch (err) {
+            console.error(err);
+            document.getElementById('scheduleContainer').innerHTML = 
+                '<div style="text-align: center; color: var(--danger);">Не удалось загрузить расписание.</div>';
+        }
+    }
+
+    function renderScheduleTable(schedule) {
+        const container = document.getElementById('scheduleContainer');
+        
+        if (schedule.length === 0) {
+            container.innerHTML = '<div style="text-align: center; color: var(--text-muted); padding: 2rem;">В этой группе еще не запланировано ни одного занятия.</div>';
+            return;
+        }
+
+        const byDate = {};
+        schedule.forEach(lesson => {
+            const d = new Date(lesson.date).toLocaleDateString('ru-RU', { 
+                weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' 
+            });
+            const formattedDate = d.charAt(0).toUpperCase() + d.slice(1);
+            
+            if (!byDate[formattedDate]) byDate[formattedDate] = [];
+            byDate[formattedDate].push(lesson);
+        });
+
+        let html = '<table class="teacher-table"><thead><tr><th style="width: 220px;">Дата / День недели</th><th>Занятия</th></tr></thead><tbody>';
+
+        for (let date in byDate) {
+            html += `<tr>
+                <td style="font-weight: 600; vertical-align: top; background-color: var(--bg-color); font-size: 0.95rem;">${date}</td>
+                <td><div class="lessons-inline-list">`;
+            
+            byDate[date].sort((a, b) => a.lessonNumber - b.lessonNumber);
+            
+            byDate[date].forEach(l => {
+                html += `
+                <div class="lesson-item-row">
+                    <div>
+                        <span style="font-weight: 600; color: var(--primary); margin-right: 10px;">№${l.lessonNumber}</span>
+                        <span style="font-weight: 600; background: #fff; padding: 2px 8px; border-radius: 4px; border: 1px solid var(--border); font-size: 0.85rem; margin-right: 12px;">
+                            ${escapeHtml(l.time)}
+                        </span>
+                        <span style="font-weight: 500; color: var(--text-main); font-size: 1rem;">${escapeHtml(l.title)}</span>
+                    </div>
+                    <button class="btn-delete" onclick="deleteLesson('${l._id}')">Удалить</button>
+                </div>`;
+            });
+
+            html += '</div></td></tr>';
+        }
+
+        html += '</tbody></table>';
+        container.innerHTML = html;
+    }
+
+    async function createNewLesson(event) {
+        event.preventDefault();
+        
+        const date = document.getElementById('lessonDate').value;
+        const lessonNumber = document.getElementById('lessonNumber').value;
+        const time = document.getElementById('lessonTime').value;
+        const title = document.getElementById('lessonTitle').value;
+
+        if (time.length < 13) {
+            return Toast.fire({ icon: 'warning', title: 'Введите время полностью' });
+        }
+
+        try {
+            const res = await fetch(`/groups/${groupId}/schedule`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ date, lessonNumber, time, title })
+            });
+
+            if (res.ok) {
+                document.getElementById('addLessonForm').reset();
+                fetchSchedule();
+                Toast.fire({ icon: 'success', title: 'Занятие добавлено' });
+            } else {
+                const errData = await res.json();
+                Swal.fire({ icon: 'error', title: 'Ошибка', text: errData.message || 'Ошибка при сохранении' });
+            }
+        } catch (err) {
+            console.error(err);
+            Toast.fire({ icon: 'error', title: 'Не удалось отправить запрос' });
+        }
+    }
+
+    async function deleteLesson(lessonId) {
+        const result = await Swal.fire({
+            title: 'Удалить занятие?',
+            text: "Оно навсегда исчезнет из расписания группы!",
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#ef4444',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'Да, удалить',
+            cancelButtonText: 'Отмена'
+        });
+
+        if (result.isConfirmed) {
+            try {
+                const res = await fetch(`/schedule/${lessonId}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (res.ok) {
+                    fetchSchedule();
+                    Toast.fire({ icon: 'success', title: 'Занятие удалено' });
+                } else {
+                    Toast.fire({ icon: 'error', title: 'Не удалось удалить занятие' });
+                }
+            } catch (err) {
+                console.error(err);
+                Toast.fire({ icon: 'error', title: 'Ошибка сети' });
+            }
+        }
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str).replace(/[&<>'"]/g, m => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'}[m]));
+    }
+
+    fetchSchedule();
+</script>
+
+</body>
+</html>

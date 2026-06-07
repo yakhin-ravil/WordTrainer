@@ -34,7 +34,6 @@ export const addWord = async (req, res) => {
         const category = await CategoryModel.findById(categoryId);
         if (!category) return res.status(400).json({ message: "Категория не найдена" });
 
-        // Проверка на дубликат ПАРЫ слово + перевод у этого юзера
         const existing = await WordModel.findOne({ 
             student: req.userId, 
             english: en, 
@@ -64,7 +63,6 @@ export const addWord = async (req, res) => {
 
 export const getMyWords = async (req, res) => {
     try {
-        // Достаем sortBy из параметров запроса
         const { categoryId, status, search, sortBy } = req.query;
         const filter = { student: req.userId };
         
@@ -78,21 +76,18 @@ export const getMyWords = async (req, res) => {
             ];
         }
 
-        // Логика сортировки
-        let sortConfig = { createdAt: -1 }; // По умолчанию: сначала новые
+        let sortConfig = { createdAt: -1 };
         
         if (sortBy === 'oldest') {
-            sortConfig = { createdAt: 1 }; // Сначала старые
+            sortConfig = { createdAt: 1 }; 
         } else if (sortBy === 'alphabet') {
-            sortConfig = { english: 1 }; // По алфавиту (A-Z)
+            sortConfig = { english: 1 };
         }
 
         const query = WordModel.find(filter)
             .populate('category', 'name')
             .sort(sortConfig);
 
-        // Ограничим выдачу 20 словами ТОЛЬКО если мы не внутри конкретной категории 
-        // (чтобы при сортировке по алфавиту внутри категории выводились все слова)
         if (!categoryId) {
             query.limit(20);
         }
@@ -105,7 +100,6 @@ export const getMyWords = async (req, res) => {
     }
 };
 
-// Обновление слова
 export const updateWord = async (req, res) => {
     try {
         const { wordId } = req.params;

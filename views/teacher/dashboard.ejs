@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -13,17 +14,20 @@
             margin-bottom: 2rem;
             margin-top: 1rem;
         }
+
         .group-grid {
             display: grid;
             grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
             gap: 1.5rem;
         }
+
         .group-card {
             padding: 1.5rem;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
         }
+
         .group-title {
             font-size: 1.25rem;
             margin-bottom: 1rem;
@@ -32,6 +36,7 @@
             justify-content: space-between;
             align-items: center;
         }
+
         .invite-code {
             font-family: monospace;
             background: #f0f0f0;
@@ -41,6 +46,7 @@
             color: var(--text-muted);
             margin-left: 10px;
         }
+
         .student-item {
             display: flex;
             justify-content: space-between;
@@ -48,9 +54,16 @@
             padding: 0.75rem 0;
             border-bottom: 1px solid var(--border);
         }
-        .student-item:last-child { border-bottom: none; }
-        .student-info strong { display: block; font-size: 0.95rem; }
-        
+
+        .student-item:last-child {
+            border-bottom: none;
+        }
+
+        .student-info strong {
+            display: block;
+            font-size: 0.95rem;
+        }
+
         .stat-badge {
             display: inline-block;
             padding: 2px 8px;
@@ -59,8 +72,16 @@
             margin-right: 5px;
             margin-top: 4px;
         }
-        .stat-total { background: #eef2ff; color: #4338ca; }
-        .stat-learned { background: #ecfdf5; color: #059669; }
+
+        .stat-total {
+            background: #eef2ff;
+            color: #4338ca;
+        }
+
+        .stat-learned {
+            background: #ecfdf5;
+            color: #059669;
+        }
 
         .btn-sm {
             padding: 5px 10px;
@@ -71,18 +92,25 @@
             background: white;
             transition: var(--transition);
         }
-        .btn-sm:hover { border-color: var(--text-main); }
+
+        .btn-sm:hover {
+            border-color: var(--text-main);
+        }
 
         .modal {
             display: none;
             position: fixed;
-            top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(0,0,0,0.4);
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.4);
             backdrop-filter: blur(4px);
             z-index: 1000;
             justify-content: center;
             align-items: center;
         }
+
         .modal-content {
             background: var(--surface-color);
             padding: 2rem;
@@ -91,6 +119,7 @@
             max-width: 400px;
             box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
         }
+
         .form-input {
             width: 100%;
             padding: 0.8rem;
@@ -100,91 +129,273 @@
             font-size: 1rem;
             font-family: inherit;
         }
+
+        .schedule-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+            background-color: #F1EDE9;
+        }
+
+        .schedule-table th,
+        .schedule-table td {
+            border: 1px solid #B8C7CF;
+            padding: 12px;
+            text-align: left;
+            color: #020E43;
+        }
+
+        .schedule-table th {
+            font-weight: 600;
+            background-color: transparent;
+        }
+
+        .schedule-form-grid {
+            display: grid;
+            grid-template-columns: 1.2fr 0.8fr 1fr 2fr auto;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        @media (max-width: 768px) {
+            .schedule-form-grid {
+                grid-template-columns: 1fr;
+            }
+        }
     </style>
 </head>
+
 <body>
 
-<nav class="navbar">
+    <nav class="navbar">
+        <div class="container">
+            <a href="/teacher/dashboard" class="logo">WordTrainer <span
+                    style="font-size: 0.7rem; vertical-align: middle; opacity: 0.7; letter-spacing: 1px;">TEACHER</span></a>
+            <ul class="nav-links">
+                <li><a href="/teacher/dashboard">Группы</a></li>
+                <li><a href="/teacher/profile">Профиль</a></li>
+            </ul>
+        </div>
+    </nav>
+
     <div class="container">
-        <a href="/teacher/dashboard" class="logo">WordTrainer <span style="font-size: 0.7rem; vertical-align: middle; opacity: 0.7; letter-spacing: 1px;">TEACHER</span></a>
-        <ul class="nav-links">
-            <li><a href="/teacher/dashboard">Группы</a></li>
-            <li><a href="/teacher/profile">Профиль</a></li>
-        </ul>
-    </div>
-</nav>
-
-<div class="container">
-    <div class="dashboard-header">
-        <div>
-            <h1>Мои группы</h1>
-            <p class="card-subtitle">Здравствуйте, <span id="userName" style="font-weight: 600; color: var(--text-main);">...</span></p>
+        <div class="dashboard-header">
+            <div>
+                <h1>Мои группы</h1>
+                <p class="card-subtitle">Здравствуйте, <span id="userName"
+                        style="font-weight: 600; color: var(--text-main);">...</span></p>
+            </div>
+            <button class="btn" onclick="openModal('createGroupModal')">+ Создать группу</button>
         </div>
-        <button class="btn" onclick="openModal('createGroupModal')">+ Создать группу</button>
-    </div>
 
-    <div id="groupsContainer" class="group-grid">
+        <div id="groupsContainer" class="group-grid">
         </div>
-</div>
-
-<div id="createGroupModal" class="modal" onclick="if(event.target === this) closeModal('createGroupModal')">
-    <div class="modal-content">
-        <h3>Новая группа</h3>
-        <input type="text" id="newGroupName" placeholder="Название (например, English B1)" class="form-input">
-        <button class="btn" style="width:100%" onclick="createGroup()">Создать</button>
-        <button class="btn btn-outline" style="width:100%; margin-top: 0.5rem;" onclick="closeModal('createGroupModal')">Отмена</button>
     </div>
-</div>
 
-<div id="editGroupModal" class="modal" onclick="if(event.target === this) closeModal('editGroupModal')">
-    <div class="modal-content">
-        <h3>Название группы</h3>
-        <input type="text" id="editGroupName" placeholder="Новое название" class="form-input">
-        <div id="editGroupError" style="color: var(--danger); font-size: 0.8rem; margin-bottom: 0.5rem;"></div>
-        <button class="btn" style="width:100%" onclick="saveGroupEdit()">Сохранить изменения</button>
-        <button class="btn btn-outline" style="width:100%; margin-top: 0.5rem;" onclick="closeModal('editGroupModal')">Отмена</button>
+    <div id="createGroupModal" class="modal" onclick="if(event.target === this) closeModal('createGroupModal')">
+        <div class="modal-content">
+            <h3>Новая группа</h3>
+            <input type="text" id="newGroupName" placeholder="Название (например, English B1)" class="form-input">
+            <button class="btn" style="width:100%" onclick="createGroup()">Создать</button>
+            <button class="btn btn-outline" style="width:100%; margin-top: 0.5rem;"
+                onclick="closeModal('createGroupModal')">Отмена</button>
+        </div>
     </div>
-</div>
 
-<div id="addStudentModal" class="modal" onclick="if(event.target === this) closeModal('addStudentModal')">
-    <div class="modal-content">
-        <h3>Добавить ученика</h3>
-        <p class="card-subtitle" style="margin-bottom: 1rem;">Введите Email зарегистрированного пользователя.</p>
-        <input type="email" id="studentEmail" placeholder="student@mail.com" class="form-input">
-        <div id="addStudentError" style="color: var(--danger); font-size: 0.8rem; margin-bottom: 0.5rem;"></div>
-        <button class="btn" style="width:100%" onclick="addStudent()">Пригласить</button>
-        <button class="btn btn-outline" style="width:100%; margin-top: 0.5rem;" onclick="closeModal('addStudentModal')">Отмена</button>
+    <div id="editGroupModal" class="modal" onclick="if(event.target === this) closeModal('editGroupModal')">
+        <div class="modal-content">
+            <h3>Название группы</h3>
+            <input type="text" id="editGroupName" placeholder="Новое название" class="form-input">
+            <div id="editGroupError" style="color: var(--danger); font-size: 0.8rem; margin-bottom: 0.5rem;"></div>
+            <button class="btn" style="width:100%" onclick="saveGroupEdit()">Сохранить изменения</button>
+            <button class="btn btn-outline" style="width:100%; margin-top: 0.5rem;"
+                onclick="closeModal('editGroupModal')">Отмена</button>
+        </div>
     </div>
-</div>
 
-<script>
-    const token = localStorage.getItem('token');
-    const user = JSON.parse(localStorage.getItem('user'));
-    
-    if (!token) window.location.href = '/login';
-    document.getElementById('userName').innerText = user.fullName;
+    <div id="addStudentModal" class="modal" onclick="if(event.target === this) closeModal('addStudentModal')">
+        <div class="modal-content">
+            <h3>Добавить ученика</h3>
+            <p class="card-subtitle" style="margin-bottom: 1rem;">Введите Email зарегистрированного пользователя.</p>
+            <input type="email" id="studentEmail" placeholder="student@mail.com" class="form-input">
+            <div id="addStudentError" style="color: var(--danger); font-size: 0.8rem; margin-bottom: 0.5rem;"></div>
+            <button class="btn" style="width:100%" onclick="addStudent()">Пригласить</button>
+            <button class="btn btn-outline" style="width:100%; margin-top: 0.5rem;"
+                onclick="closeModal('addStudentModal')">Отмена</button>
+        </div>
+    </div>
 
-    let currentGroupId = null;
+    <div id="scheduleModal" class="modal" onclick="if(event.target === this) closeModal('scheduleModal')">
+        <div class="modal-content" style="max-width: 800px; background-color: #F1EDE9; width: 90%;">
+            <h3 style="color: #020E43; margin-bottom: 1rem;">Управление расписанием</h3>
 
-    async function loadGroups() {
-        try {
-            const res = await fetch('/groups', { headers: { 'Authorization': `Bearer ${token}` } });
-            if (res.status === 403) return window.location.href = '/login';
-            
-            const groups = await res.json();
-            const container = document.getElementById('groupsContainer');
-            container.innerHTML = '';
+            <div class="schedule-form-grid">
+                <input type="date" id="lessonDate" class="form-input" style="margin:0;">
+                <input type="number" id="lessonNum" placeholder="№ занятия" class="form-input" style="margin:0;">
+                <input type="text" id="lessonTime" placeholder="Время (10:00)" class="form-input" style="margin:0;">
+                <input type="text" id="lessonTitle" placeholder="Название предмета" class="form-input"
+                    style="margin:0;">
+                <button class="btn" onclick="addLessonToSchedule()"
+                    style="background-color: #020E43; color: #F1EDE9; border: none;">Добавить</button>
+            </div>
 
-            if (groups.length === 0) {
-                container.innerHTML = '<div class="card" style="grid-column: 1/-1; text-align: center; padding: 3rem; cursor: default;">У вас пока нет созданных групп.</div>';
+            <div id="scheduleContainer" style="overflow-x: auto;">
+            </div>
+
+            <button class="btn btn-outline"
+                style="width:100%; margin-top: 1.5rem; border-color: #020E43; color: #020E43;"
+                onclick="closeModal('scheduleModal')">Закрыть</button>
+        </div>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('token');
+        const userRaw = localStorage.getItem('user');
+
+        if (!token || !userRaw) {
+            window.location.href = '/login';
+        }
+
+        const user = JSON.parse(userRaw);
+        if (user && user.fullName) {
+            document.getElementById('userName').innerText = user.fullName;
+        }
+
+        let currentScheduleGroupId = null;
+        let currentGroupId = null;
+
+        function openScheduleModal(groupId) {
+            currentScheduleGroupId = groupId;
+            openModal('scheduleModal');
+            loadSchedule();
+        }
+
+        async function loadSchedule() {
+            try {
+                const res = await fetch(`/groups/${currentScheduleGroupId}/schedule`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const schedule = await res.json();
+                renderScheduleTable(schedule);
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        async function addLessonToSchedule() {
+            const date = document.getElementById('lessonDate').value;
+            const lessonNum = document.getElementById('lessonNum').value;
+            const time = document.getElementById('lessonTime').value;
+            const title = document.getElementById('lessonTitle').value.trim();
+
+            if (!date || !lessonNum || !time || !title) {
+                return alert('Пожалуйста, заполните все поля!');
+            }
+
+            try {
+                const res = await fetch(`/groups/${currentScheduleGroupId}/schedule`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ date, lessonNumber: Number(lessonNum), time, title })
+                });
+
+                if (res.ok) {
+                    document.getElementById('lessonDate').value = '';
+                    document.getElementById('lessonNum').value = '';
+                    document.getElementById('lessonTime').value = '';
+                    document.getElementById('lessonTitle').value = '';
+                    loadSchedule();
+                } else {
+                    const err = await res.json();
+                    alert(err.message || 'Не удалось добавить занятие');
+                }
+            } catch (e) {
+                console.error(e);
+                alert('Произошла ошибка при отправке запроса');
+            }
+        }
+
+        async function deleteLesson(lessonId) {
+            if (confirm('Удалить это занятие из расписания?')) {
+                try {
+                    const res = await fetch(`/schedule/${lessonId}`, {
+                        method: 'DELETE',
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    });
+                    if (res.ok) {
+                        loadSchedule();
+                    } else {
+                        alert('Не удалось удалить занятие');
+                    }
+                } catch (e) {
+                    console.error(e);
+                }
+            }
+        }
+
+        function renderScheduleTable(schedule) {
+            const container = document.getElementById('scheduleContainer');
+            if (!schedule || schedule.length === 0) {
+                container.innerHTML = '<div style="text-align: center; padding: 2rem; color: #666;">Расписание пока пустое. Добавьте первое занятие!</div>';
                 return;
             }
 
-            groups.forEach(group => {
-                const card = document.createElement('div');
-                card.className = 'card group-card';
-                card.style.cursor = 'default'; 
-                card.innerHTML = `
+            const byDate = {};
+            schedule.forEach(lesson => {
+                const d = new Date(lesson.date).toLocaleDateString('ru-RU', {
+                    weekday: 'short', year: 'numeric', month: 'long', day: 'numeric'
+                });
+                if (!byDate[d]) byDate[d] = [];
+                byDate[d].push(lesson);
+            });
+
+            let html = '<table class="schedule-table"><thead><tr><th style="width: 180px;">Дата</th><th>Занятия</th></tr></thead><tbody>';
+
+            for (let date in byDate) {
+                html += `<tr><td style="font-weight: 600; background-color: #F6F7FB; vertical-align: top;">${date}</td><td>`;
+
+                byDate[date].sort((a, b) => a.lessonNumber - b.lessonNumber);
+
+                html += '<div style="display: flex; flex-wrap: wrap; gap: 10px;">';
+                byDate[date].forEach(l => {
+                    html += `
+                <div style="background: #fff; border: 1px solid #B8C7CF; padding: 12px; border-radius: 6px; min-width: 160px; position: relative;">
+                    <div style="font-size: 0.8rem; color: #666; margin-bottom: 4px; display: flex; justify-content: space-between;">
+                        <span>№ ${l.lessonNumber}</span>
+                        <span style="font-weight: 600;">${escapeHtml(l.time)}</span>
+                    </div>
+                    <div style="font-weight: 600; color: #020E43; font-size: 1.05rem;">${escapeHtml(l.title)}</div>
+                    <button onclick="deleteLesson('${l._id}')" style="position: absolute; top: -8px; right: -8px; background: #ff4757; color: white; border: none; border-radius: 50%; width: 20px; height: 20px; cursor: pointer; font-size: 10px; display: flex; align-items: center; justify-content: center;">✕</button>
+                </div>`;
+                });
+                html += '</div></td></tr>';
+            }
+            html += '</tbody></table>';
+            container.innerHTML = html;
+        }
+
+        async function loadGroups() {
+            try {
+                const res = await fetch('/groups', { headers: { 'Authorization': `Bearer ${token}` } });
+                if (res.status === 403 || res.status === 401) return window.location.href = '/login';
+
+                const groups = await res.json();
+                const container = document.getElementById('groupsContainer');
+                container.innerHTML = '';
+
+                if (!groups || groups.length === 0) {
+                    container.innerHTML = '<div class="card" style="grid-column: 1/-1; text-align: center; padding: 3rem; cursor: default;">У вас пока нет созданных групп.</div>';
+                    return;
+                }
+
+                groups.forEach(group => {
+                    const card = document.createElement('div');
+                    card.className = 'card group-card';
+                    card.style.cursor = 'default';
+                    card.innerHTML = `
                     <div>
                         <div class="group-title">
                             <span style="font-weight: 600;">${escapeHtml(group.name)}</span>
@@ -193,131 +404,144 @@
                             <p class="card-subtitle">Загрузка списка...</p>
                         </div>
                     </div>
-                    <div style="display:flex; gap: 8px; border-top: 1px solid var(--border); padding-top: 1rem; margin-top: auto;">
+                    <div style="display:flex; gap: 8px; border-top: 1px solid var(--border); padding-top: 1rem; margin-top: auto; flex-wrap: wrap;">
                         <button class="btn-sm" onclick="openAddStudentModal('${group._id}')">👤 Добавить</button>
                         <button class="btn-sm" onclick="openEditGroupModal('${group._id}', '${escapeHtml(group.name)}')">✏️ Ред.</button>
+                        <button class="btn-sm" onclick="window.location.href='/teacher/group/${group._id}/schedule'">📅 Расписание</button>
                         <button class="btn-sm" style="color: var(--danger); margin-left: auto; border-color: transparent;" onclick="deleteGroup('${group._id}')">🗑️</button>
                     </div>
                 `;
-                container.appendChild(card);
-                loadGroupStudents(group._id);
-            });
-        } catch (e) { console.error(e); }
-    }
+                    container.appendChild(card);
+                    loadGroupStudents(group._id);
+                });
+            } catch (e) { console.error(e); }
+        }
 
-    async function loadGroupStudents(groupId) {
-        try {
-            const res = await fetch(`/teacher/group/${groupId}/students`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            const students = await res.json();
-            const container = document.getElementById(`students-${groupId}`);
-            
-            if (students.length === 0) {
-                container.innerHTML = '<p class="card-subtitle" style="font-style: italic;">Учеников пока нет</p>';
-                return;
-            }
+        async function loadGroupStudents(groupId) {
+            try {
+                const res = await fetch(`/teacher/group/${groupId}/students`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const students = await res.json();
+                const container = document.getElementById(`students-${groupId}`);
 
-            container.innerHTML = students.map(s => `
+                if (!students || students.length === 0) {
+                    container.innerHTML = '<p class="card-subtitle" style="font-style: italic;">Учеников пока нет</p>';
+                    return;
+                }
+
+                container.innerHTML = students.map(s => `
                 <div class="student-item">
                     <div class="student-info">
                         <strong>${escapeHtml(s.fullName)}</strong>
                         <div>
-                            <span class="stat-badge stat-total">Слов: ${s.stats.totalWords}</span>
-                            <span class="stat-badge stat-learned">Знает: ${s.stats.learned}</span>
+                            <span class="stat-badge stat-total">Слов: ${s.stats ? s.stats.totalWords : 0}</span>
+                            <span class="stat-badge stat-learned">Знает: ${s.stats ? s.stats.learned : 0}</span>
                         </div>
                     </div>
                     <button style="border:none; background:none; cursor:pointer; color: var(--text-muted);" onclick="removeStudent('${groupId}', '${s.studentId}')">✕</button>
                 </div>
             `).join('');
-        } catch (e) { console.error(e); }
-    }
-
-    function openModal(id) { document.getElementById(id).style.display = 'flex'; }
-    function closeModal(id) { 
-        document.getElementById(id).style.display = 'none'; 
-        const err = document.querySelector(`#${id} [id$="Error"]`);
-        if (err) err.innerText = '';
-    }
-
-    async function createGroup() {
-        const name = document.getElementById('newGroupName').value.trim();
-        if(!name) return;
-        const res = await fetch('/groups', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-            body: JSON.stringify({ name })
-        });
-        if (res.ok) { 
-            document.getElementById('newGroupName').value = '';
-            closeModal('createGroupModal'); 
-            loadGroups(); 
+            } catch (e) { console.error(e); }
         }
-    }
 
-    function openEditGroupModal(id, name) {
-        currentGroupId = id;
-        document.getElementById('editGroupName').value = name;
-        openModal('editGroupModal');
-    }
-
-    async function saveGroupEdit() {
-        const newName = document.getElementById('editGroupName').value.trim();
-        const res = await fetch(`/groups/${currentGroupId}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-            body: JSON.stringify({ name: newName })
-        });
-        if (res.ok) { closeModal('editGroupModal'); loadGroups(); }
-        else {
-            const err = await res.json();
-            document.getElementById('editGroupError').innerText = err.message;
+        function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+        
+        function closeModal(id) {
+            document.getElementById(id).style.display = 'none';
+            const err = document.querySelector(`#${id} [id$="Error"]`);
+            if (err) err.innerText = '';
         }
-    }
 
-    async function deleteGroup(id) {
-        if (confirm('Удалить группу? Студенты будут отвязаны, но их прогресс сохранится.')) {
-            await fetch(`/groups/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
-            loadGroups();
-        }
-    }
-
-    function openAddStudentModal(id) { 
-        currentGroupId = id; 
-        document.getElementById('studentEmail').value = '';
-        openModal('addStudentModal'); 
-    }
-
-    async function addStudent() {
-        const email = document.getElementById('studentEmail').value.trim();
-        const res = await fetch(`/groups/${currentGroupId}/students`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-            body: JSON.stringify({ email })
-        });
-        if (res.ok) { closeModal('addStudentModal'); loadGroupStudents(currentGroupId); }
-        else { 
-            const err = await res.json();
-            document.getElementById('addStudentError').innerText = err.message;
-        }
-    }
-
-    async function removeStudent(groupId, studentId) {
-        if (confirm('Исключить ученика из группы?')) {
-            await fetch(`/groups/${groupId}/students/${studentId}`, { 
-                method: 'DELETE', 
-                headers: { 'Authorization': `Bearer ${token}` } 
+        async function createGroup() {
+            const name = document.getElementById('newGroupName').value.trim();
+            if (!name) return;
+            const res = await fetch('/groups', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({ name })
             });
-            loadGroupStudents(groupId);
+            if (res.ok) {
+                document.getElementById('newGroupName').value = '';
+                closeModal('createGroupModal');
+                loadGroups();
+            }
         }
-    }
 
-    function escapeHtml(str) {
-        if (!str) return '';
-        return str.replace(/[&<>]/g, m => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[m]));
-    }
+        function openEditGroupModal(id, name) {
+            currentGroupId = id;
+            document.getElementById('editGroupName').value = name;
+            openModal('editGroupModal');
+        }
 
-    loadGroups();
-</script>
+        async function saveGroupEdit() {
+            const newName = document.getElementById('editGroupName').value.trim();
+            const res = await fetch(`/groups/${currentGroupId}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({ name: newName })
+            });
+            if (res.ok) { 
+                closeModal('editGroupModal'); 
+                loadGroups(); 
+            } else {
+                const err = await res.json();
+                document.getElementById('editGroupError').innerText = err.message;
+            }
+        }
+
+        async function deleteGroup(id) {
+            if (confirm('Удалить группу? Студенты будут отвязаны, но их прогресс сохранится.')) {
+                await fetch(`/groups/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+                loadGroups();
+            }
+        }
+
+        function openAddStudentModal(id) {
+            currentGroupId = id;
+            document.getElementById('studentEmail').value = '';
+            openModal('addStudentModal');
+        }
+
+        async function addStudent() {
+            const email = document.getElementById('studentEmail').value.trim();
+            const res = await fetch(`/groups/${currentGroupId}/students`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({ email })
+            });
+            if (res.ok) { 
+                closeModal('addStudentModal'); 
+                loadGroupStudents(currentGroupId); 
+            } else {
+                const err = await res.json();
+                document.getElementById('addStudentError').innerText = err.message;
+            }
+        }
+
+        async function removeStudent(groupId, studentId) {
+            if (confirm('Исключить ученика из группы?')) {
+                await fetch(`/groups/${groupId}/students/${studentId}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                loadGroupStudents(groupId);
+            }
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return str.replace(/[&<>'"]/g, m => ({ 
+                '&': '&amp;', 
+                '<': '&lt;', 
+                '>': '&gt;',
+                "'": '&#39;',
+                '"': '&quot;'
+            }[m]));
+        }
+
+        loadGroups();
+    </script>
 </body>
+
 </html>

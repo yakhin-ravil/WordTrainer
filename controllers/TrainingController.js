@@ -1,5 +1,7 @@
 import mongoose from "mongoose";
 import WordModel from "../models/Word.js";
+import UserModel from "../models/User.js";
+import { calculateFsrs } from "../utils/fsrs.js";
 
 const WORDS_PER_SESSION = 20;
 

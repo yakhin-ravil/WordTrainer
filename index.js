@@ -17,6 +17,7 @@ import * as CategoryController from "./controllers/CategoryController.js";
 import * as WordController from "./controllers/WordController.js";
 import * as TrainingController from "./controllers/TrainingController.js";
 import * as TeacherController from "./controllers/TeacherController.js";
+import * as ScheduleController from './controllers/ScheduleController.js';
 
 const options = {
     family: 4,                
@@ -103,6 +104,20 @@ app.get('/teacher/group/:groupId/students', checkAuth, checkTeacher, TeacherCont
 app.get('/teacher/student/:studentId/stats', checkAuth, checkTeacher, TeacherController.getStudentDetailedStats);
 app.get('/teacher/profile', (req, res) => {
     res.render('teacher/profile'); 
+});
+
+// Маршруты для расписания
+app.post('/groups/:groupId/schedule', checkAuth, ScheduleController.addLesson);
+app.get('/groups/:groupId/schedule', checkAuth, ScheduleController.getGroupSchedule);
+app.delete('/schedule/:lessonId', checkAuth, ScheduleController.deleteLesson);
+
+app.get('/teacher/group/:groupId/schedule', (req, res) => {
+    res.render('teacher/schedule', { groupId: req.params.groupId });
+});
+
+app.get('/student/my-schedule', checkAuth, ScheduleController.getMySchedule);
+app.get('/student/schedule', (req, res) => {
+    res.render('student-schedule'); 
 });
 
 app.get('/', (req, res) => {
