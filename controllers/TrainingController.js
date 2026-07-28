@@ -33,16 +33,17 @@ function sm2(quality, repetitions, previousInterval, easinessFactor) {
 export const getNextWord = async (req, res) => {
     try {
         const now = new Date();
+        const user = await UserModel.findById(req.userId);
 
         const words = await WordModel.find({
             student: req.userId,
+            status: 'learning',
             nextReviewDate: { $lte: now }
         }).populate('category', 'name');
 
         if (words.length === 0) {
             return res.json({ message: "Нет слов для повторения сегодня" });
         }
-
 
         const randomIndex = Math.floor(Math.random() * words.length);
         const nextWord = words[randomIndex];
@@ -51,14 +52,15 @@ export const getNextWord = async (req, res) => {
             word: nextWord,
             remaining: words.length - 1,
             total: words.length,
-
-            ratingGuide: {
-                5: "Идеально",
-                4: "Правильно, с небольшим колебанием",
-                3: "Правильно, но с трудом",
-                2: "Неправильно, но слово знакомо",
-                1: "Неправильно, слово почти незнакомо",
-                0: "Полный провал"
+            activeAlgorithm: user.algorithm, // Передаем активный алгоритм фронтенду
+            ratingGuide: user.algorithm === 'FSRS' ? {
+                1: "Again (Не помню)",
+                2: "Hard (Трудно)",
+                3: "Good (Хорошо)",
+                4: "Easy (Легко)"
+            } : {
+                5: "Идеально", 4: "С колебанием", 3: "С трудом",
+                2: "Знакомо", 1: "Почти незнакомо", 0: "Провал"
             }
         });
     } catch (err) {
@@ -67,14 +69,11 @@ export const getNextWord = async (req, res) => {
     }
 };
 
-
-
-
 export const getSequentialQuizQuestion = async (req, res) => {
     try {
         const now = new Date();
         const offset = parseInt(req.query.offset) || 0;
-
+        const user = await UserModel.findById(req.userId);
 
         if (offset === 0 || !req.session.dueWordIds) {
 
@@ -83,9 +82,9 @@ export const getSequentialQuizQuestion = async (req, res) => {
                 nextReviewDate: { $lte: now }
             });
 
-
             const dueWords = await WordModel.find({
                 student: req.userId,
+                status: 'learning',
                 nextReviewDate: { $lte: now }
             })
                 .sort({ nextReviewDate: 1 })
@@ -138,7 +137,8 @@ export const getSequentialQuizQuestion = async (req, res) => {
             correctWordId: correctWord._id,
             totalDue: sessionLimit,
             totalOverall: totalDueOverall,
-            currentIndex: offset + 1
+            currentIndex: offset + 1,
+            activeAlgorithm: user.algorithm
         });
 
     } catch (err) {
@@ -154,6 +154,7 @@ export const getQuizQuestion = async (req, res) => {
 
         const dueWords = await WordModel.find({
             student: req.userId,
+            status: 'learning',
             nextReviewDate: { $lte: now }
         });
 
@@ -166,6 +167,8 @@ export const getQuizQuestion = async (req, res) => {
 
         const otherWords = dueWords.filter((_, idx) => idx !== randomIndex);
         const distractors = otherWords.sort(() => 0.5 - Math.random()).slice(0, 3);
+
+        const user = await UserModel.findById(req.userId);
 
         if (distractors.length < 3) {
             const anyOther = await WordModel.find({ student: req.userId, _id: { $ne: correctWord._id } });
@@ -189,7 +192,8 @@ export const getQuizQuestion = async (req, res) => {
             options: options.map(opt => opt.text),
             correctWordId: correctWord._id,
             totalDue: dueWords.length,
-            currentIndex: randomIndex + 1
+            currentIndex: randomIndex + 1,
+            activeAlgorithm: user.algorithm
         });
     } catch (err) {
         console.error(err);
@@ -200,44 +204,21 @@ export const getQuizQuestion = async (req, res) => {
 // Проверка ответа и обработка оценки
 export const checkQuizAnswer = async (req, res) => {
     try {
-        const { wordId, selectedOption, rating } = req.body;
+        const { wordId, selectedOption } = req.body;
         const word = await WordModel.findOne({ _id: wordId, student: req.userId });
+        const user = await UserModel.findById(req.userId);
+
         if (!word) {
             return res.status(404).json({ message: "Слово не найдено" });
         }
 
         const isCorrect = (word.english === selectedOption);
-
-        let finalRating = rating;
-        if (!isCorrect) {
-            finalRating = 0;
-        }
-
-        const { newRepetitions, newInterval, newEasinessFactor } = sm2(
-            finalRating,
-            word.repetitions,
-            word.interval,
-            word.easinessFactor
-        );
-
-        const nextDate = new Date();
-        nextDate.setDate(nextDate.getDate() + newInterval);
-
-        word.repetitions = newRepetitions;
-        word.interval = newInterval;
-        word.easinessFactor = newEasinessFactor;
-        word.nextReviewDate = nextDate;
-
-        if (newRepetitions >= 5 && newInterval > 30) {
-            word.status = 'learned';
-        }
-
-        await word.save();
-
+        
         res.json({
             isCorrect,
             correctAnswer: word.english,
-            needRating: isCorrect
+            needRating: true,
+            activeAlgorithm: user.algorithm
         });
     } catch (err) {
         console.error(err);
@@ -245,53 +226,90 @@ export const checkQuizAnswer = async (req, res) => {
     }
 };
 
+// Финальная обработка ответа и запись алгоритма
 export const submitAnswer = async (req, res) => {
     try {
         const { wordId } = req.params;
-        const { rating } = req.body;
-
-        if (rating === undefined || rating < 0 || rating > 5) {
-            return res.status(400).json({ message: "Оценка должна быть от 0 до 5" });
-        }
+        const { rating } = req.body; // Оценка с кнопок
+        const user = await UserModel.findById(req.userId);
 
         const word = await WordModel.findOne({ _id: wordId, student: req.userId });
-        if (!word) {
-            return res.status(404).json({ message: "Слово не найдено" });
+        if (!word) return res.status(404).json({ message: "Слово не найдено" });
+
+        let nextInterval = 1;
+
+        if (user.algorithm === 'FSRS') {
+            const fsrsResult = calculateFsrs(rating, word, user.fsrsWeights, user.desiredRetention);
+            
+            word.stability = fsrsResult.stability;
+            word.difficulty = fsrsResult.difficulty;
+            word.lapses = fsrsResult.lapses;
+            word.state = fsrsResult.state;
+            word.lastReviewDate = fsrsResult.lastReviewDate;
+            
+            word.interval = fsrsResult.interval; 
+            nextInterval = fsrsResult.interval;
+        } else {
+            const { newRepetitions, newInterval, newEasinessFactor } = sm2(
+                rating,
+                word.repetitions,
+                word.interval,
+                word.easinessFactor
+            );
+            word.repetitions = newRepetitions;
+            word.interval = newInterval;
+            word.easinessFactor = newEasinessFactor;
+            nextInterval = newInterval;
         }
 
-        const { repetitions, interval, easinessFactor } = word;
-
-        const { newRepetitions, newInterval, newEasinessFactor } = sm2(
-            rating,
-            repetitions,
-            interval,
-            easinessFactor
-        );
-
         const nextDate = new Date();
-        nextDate.setDate(nextDate.getDate() + newInterval);
-
-        word.repetitions = newRepetitions;
-        word.interval = newInterval;
-        word.easinessFactor = newEasinessFactor;
+        nextDate.setDate(nextDate.getDate() + nextInterval);
         word.nextReviewDate = nextDate;
 
-        if (newRepetitions >= 5 && newInterval > 30) {
+        if (word.interval > 30 || word.stability > 30) {
             word.status = 'learned';
         }
 
         await word.save();
-
-        const updatedWord = await word.populate('category', 'name');
-
-        res.json({
-            message: "Ответ принят",
-            word: updatedWord,
-            nextReviewDate: updatedWord.nextReviewDate
-        });
+        res.json({ message: "Ответ принят", nextReviewDate: word.nextReviewDate });
     } catch (err) {
         console.error(err);
         res.status(500).json({ message: "Ошибка обработки ответа" });
+    }
+};
+
+export const rescheduleCards = async (req, res) => {
+    try {
+        const user = await UserModel.findById(req.userId);
+        const words = await WordModel.find({ student: req.userId });
+
+        for (let word of words) {
+            if (user.algorithm === 'FSRS') {
+
+                const pseudoRating = word.repetitions > 0 ? 3 : 1;
+                const fsrsResult = calculateFsrs(pseudoRating, word, user.fsrsWeights, user.desiredRetention);
+
+                word.stability = fsrsResult.stability;
+                word.difficulty = fsrsResult.difficulty;
+                word.state = fsrsResult.state;
+                word.lastReviewDate = new Date();
+
+                const nextDate = new Date();
+                nextDate.setDate(nextDate.getDate() + fsrsResult.interval);
+                word.nextReviewDate = nextDate;
+            } else {
+                word.interval = Math.round(word.stability) || 1;
+                const nextDate = new Date();
+                nextDate.setDate(nextDate.getDate() + word.interval);
+                word.nextReviewDate = nextDate;
+            }
+            await word.save();
+        }
+
+        res.json({ message: "Все карточки успешно перепланированы под новый алгоритм!" });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ message: "Ошибка при перепланировании карт" });
     }
 };
 
@@ -300,6 +318,7 @@ export const getTrainingStats = async (req, res) => {
         const now = new Date();
         const dueToday = await WordModel.countDocuments({
             student: req.userId,
+            status: 'learning',
             nextReviewDate: { $lte: now }
         });
         const learning = await WordModel.countDocuments({
@@ -442,7 +461,7 @@ function generateCrosswordGrid(wordsPool) {
         }
     }
 
-    if (placedWords.length < 3) return null; 
+    if (placedWords.length < 3) return null;
 
     let minX = GRID_SIZE, maxX = 0, minY = GRID_SIZE, maxY = 0;
     for (let y = 0; y < GRID_SIZE; y++) {

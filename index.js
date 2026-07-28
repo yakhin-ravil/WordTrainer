@@ -93,6 +93,9 @@ app.get('/training/quiz', (req, res) => {
     res.render('training-quiz');
 });
 
+app.post('/training/reschedule', checkAuth, checkStudent, TrainingController.rescheduleCards);
+app.post('/student/settings', checkAuth, checkStudent, UserController.updateSettings);
+
 // Маршруты для кроссвордов
 app.get('/training/crossword', (req, res) => {
     res.render('training-crossword');

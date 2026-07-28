@@ -38,25 +38,40 @@
         let currentWordId = null;
         let currentOffset = 0;
         let totalInSession = 0;
-        let totalOverall = 0
+        let totalOverall = 0;
         let answered = false;
 
         let correctCount = 0;
         let incorrectCount = 0;
         let startTime = Date.now();
 
-        const ratingData = {
+        // Кнопки SM-2
+        const sm2RatingData = {
             correct: [
-                { q: 3, label: 'с трудом', class: 'btn-2' },   // Оранжевый
-                { q: 4, label: 'уверенно, но с заминкой', class: 'btn-4' },   // Светло-зеленый
-                { q: 5, label: 'мгновенно', class: 'btn-5' }   // Насыщенный зеленый
+                { q: 3, label: 'С трудом', class: 'btn-2' },
+                { q: 4, label: 'Уверенно, с заминкой', class: 'btn-4' },
+                { q: 5, label: 'Мгновенно', class: 'btn-5' }
             ],
             incorrect: [
-                { q: 0, label: 'совсем не помню', class: 'btn-0' }, // Темно-красный
-                { q: 1, label: 'забыл', class: 'btn-1' },       // Красный
-                { q: 2, label: 'знакомо', class: 'btn-2' }      // Оранжевый
+                { q: 0, label: 'Совсем не помню', class: 'btn-0' },
+                { q: 1, label: 'Забыл', class: 'btn-1' },
+                { q: 2, label: 'Знакомо', class: 'btn-2' }
             ]
         };
+
+        // Кнопки FSRS
+        const fsrsRatingData = {
+            correct: [
+                { q: 2, label: 'Hard (Трудно)', class: 'btn-2' },
+                { q: 3, label: 'Good (Хорошо)', class: 'btn-4' },
+                { q: 4, label: 'Easy (Легко)', class: 'btn-5' }
+            ],
+            incorrect: [
+                { q: 1, label: 'Again (Повторить)', class: 'btn-0' }
+            ]
+        };
+
+        let activeAlgorithm = 'SM2';
 
         async function loadQuestion(offset) {
             try {
@@ -72,14 +87,15 @@
                 }
 
                 const data = await res.json();
+
+                activeAlgorithm = data.activeAlgorithm || 'SM2';
                 currentWordId = data.correctWordId;
                 currentOffset = offset;
 
-                totalInSession = data.totalDue; 
-                totalOverall = data.totalOverall; 
+                totalInSession = data.totalDue;
+                totalOverall = data.totalOverall;
                 document.getElementById('progressBar').style.width = `${(offset / totalInSession) * 100}%`;
 
-            
                 const leftNow = totalOverall - offset;
                 document.getElementById('wordCounter').innerHTML =
                     `${offset + 1} / ${totalInSession} <small style="opacity: 0.7">(всего осталось: ${leftNow})</small>`;
@@ -111,10 +127,11 @@
             const res = await fetch('/training/quiz/check', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                body: JSON.stringify({ wordId: currentWordId, selectedOption: selected })
+                body: JSON.stringify({ wordId: currentWordId, selectedOption: selected, rating: 3 })
             });
 
             const data = await res.json();
+            activeAlgorithm = data.activeAlgorithm;
 
             if (data.isCorrect) {
                 correctCount++;
@@ -131,19 +148,28 @@
             const feedbackArea = document.getElementById('feedbackArea');
             const status = document.getElementById('feedbackStatus');
             const instruction = document.getElementById('ratingInstruction');
-            const btnContainer = document.getElementById('ratingButtons');
 
             feedbackArea.classList.remove('hidden');
-            btnContainer.innerHTML = '';
+            document.getElementById('ratingButtons').innerHTML = '';
 
             if (data.isCorrect) {
                 status.innerHTML = '<span style="color: var(--success)">Верно!</span>';
-                instruction.innerText = 'Насколько легко было вспомнить слово? Ваш ответ поможет алгоритму рассчитать идеальный интервал повторения.';
-                renderRatingSet(ratingData.correct);
+                instruction.innerText = 'Оцените, насколько легко было вспомнить слово:';
+
+                if (activeAlgorithm === 'FSRS') {
+                    renderRatingSet(fsrsRatingData.correct);
+                } else {
+                    renderRatingSet(sm2RatingData.correct);
+                }
             } else {
                 status.innerHTML = `<span style="color: var(--danger)">Это было "${data.correctAnswer}"</span>`;
-                instruction.innerText = 'Почему не удалось вспомнить слово? Ваш выбор определит, как скоро слово вернется в тренировку.';
-                renderRatingSet(ratingData.incorrect);
+                instruction.innerText = activeAlgorithm === 'FSRS' ? 'Карточка отправлена на повторение.' : 'Выберите причину ошибки:';
+
+                if (activeAlgorithm === 'FSRS') {
+                    renderRatingSet(fsrsRatingData.incorrect);
+                } else {
+                    renderRatingSet(sm2RatingData.incorrect);
+                }
             }
         }
 
@@ -171,15 +197,13 @@
                 if (nextOffset < totalInSession) {
                     loadQuestion(nextOffset);
                 } else {
-                    
                     showCompletion(totalOverall - totalInSession);
                 }
             } catch (err) {
-                Toast.fire({ icon: 'error', title: 'Ошибка сети' });
+                console.error(err);
             }
         }
 
-        
         function formatDuration(ms) {
             const totalSeconds = Math.floor(ms / 1000);
             const minutes = Math.floor(totalSeconds / 60);
@@ -192,48 +216,51 @@
         }
 
         function showCompletion(remaining) {
-            const hasMore = remaining > 0;
-            const duration = formatDuration(Date.now() - startTime); 
+            const totalAnswered = correctCount + incorrectCount;
+            const hasMore = remaining > 0 && totalAnswered > 0;
+            const duration = formatDuration(Date.now() - startTime);
+
+            const isCleanCompletion = totalAnswered === 0 || !hasMore;
 
             document.querySelector('.quiz-card').innerHTML = `
-            <div style="padding: 1rem 0; text-align: center;">
-                <h1 style="font-size: 3rem; margin-bottom: 0.5rem;">${hasMore ? '🎯' : '🎉'}</h1>
-                <h3 style="margin-bottom: 1.5rem;">${hasMore ? 'Мини-сессия окончена!' : 'Все слова повторены!'}</h3>
-                
-                <div style="background: #f8f9fa; border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem; text-align: left;">
-                    <div style="display: flex; justify-content: space-between; margin-bottom: 0.8rem;">
-                        <span style="color: var(--card-subtitle);">Правильных ответов:</span>
-                        <strong style="color: var(--success);">${correctCount}</strong>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; margin-bottom: 0.8rem;">
-                        <span style="color: var(--card-subtitle);">Ошибок:</span>
-                        <strong style="color: var(--danger);">${incorrectCount}</strong>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; padding-top: 0.8rem; border-top: 1px solid #eee;">
-                        <span style="color: var(--card-subtitle);">Время сессии:</span>
-                        <strong>${duration}</strong>
-                    </div>
-                </div>
-
-                <p style="color: var(--card-subtitle); margin-bottom: 1.5rem;">
-                    ${hasMore
-                    ? `В очереди на сегодня осталось еще <b>${remaining}</b> слов.`
-                    : 'Вы отлично поработали, возвращайтесь завтра!'}
-                </p>
-                
-                <div style="display: flex; flex-direction: column; gap: 10px;">
-                    ${hasMore ? `
-                        <button onclick="window.location.reload()" class="btn btn-primary" style="padding: 1rem;">Повторить ещё</button>
-                        <a href="/student/dashboard" class="btn btn-outline" style="padding: 1rem;">Я устал, закончить</a>
-                    ` : `
-                        <a href="/student/dashboard" class="btn btn-primary" style="padding: 1rem;">В личный кабинет</a>
-                    `}
-                </div>
+    <div style="padding: 1rem 0; text-align: center;">
+        <h1 style="font-size: 3rem; margin-bottom: 0.5rem;">${isCleanCompletion ? '🎉' : '🎯'}</h1>
+        <h3 style="margin-bottom: 1.5rem;">${isCleanCompletion ? 'Все слова повторены!' : 'Мини-сессия окончена!'}</h3>
+        
+        <div style="background: #f8f9fa; border-radius: 12px; padding: 1.5rem; margin-bottom: 2rem; text-align: left;">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 0.8rem;">
+                <span style="color: var(--card-subtitle);">Правильных ответов:</span>
+                <strong style="color: var(--success);">${correctCount}</strong>
             </div>
-        `;
+            <div style="display: flex; justify-content: space-between; margin-bottom: 0.8rem;">
+                <span style="color: var(--card-subtitle);">Ошибок:</span>
+                <strong style="color: var(--danger);">${incorrectCount}</strong>
+            </div>
+            <div style="display: flex; justify-content: space-between; padding-top: 0.8rem; border-top: 1px solid #eee;">
+                <span style="color: var(--card-subtitle);">Время сессии:</span>
+                <strong>${duration}</strong>
+            </div>
+        </div>
+
+        <p style="color: var(--card-subtitle); margin-bottom: 1.5rem;">
+            ${isCleanCompletion
+                    ? 'Вы отлично поработали, возвращайтесь завтра!'
+                    : `В очереди на сегодня осталось еще <b>${remaining}</b> слов.`}
+        </p>
+        
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+            ${totalAnswered > 0 && hasMore ? `
+                <button onclick="window.location.reload()" class="btn btn-primary" style="padding: 1rem;">Повторить ещё</button>
+                <a href="/student/dashboard" class="btn btn-outline" style="padding: 1rem;">Я устал, закончить</a>
+            ` : `
+                <a href="/student/dashboard" class="btn btn-primary" style="padding: 1rem;">В личный кабинет</a>
+            `}
+        </div>
+    </div>
+`;
         }
-
-        loadQuestion(0);
-
         loadQuestion(0);
     </script>
+    </body>
+
+    </html>

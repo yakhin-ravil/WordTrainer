@@ -6,34 +6,76 @@
         </div>
 
         <div style="display: flex; gap: 2rem; flex-wrap: wrap;">
-            <div class="card" style="flex: 1; min-width: 300px;">
-                <div style="display: flex; align-items: center; gap: 1.5rem; margin-bottom: 2rem;">
-                    <div id="userAvatar"
-                        style="width: 80px; height: 80px; border-radius: 50%; background-color: var(--primary); color: white; display: flex; align-items: center; justify-content: center; font-size: 2rem; font-weight: bold; text-transform: uppercase;">
-                        ?
+            <div style="flex: 1; min-width: 300px; display: flex; flex-direction: column; gap: 1.5rem;">
+
+                <div class="card">
+                    <div style="display: flex; align-items: center; gap: 1.5rem; margin-bottom: 2rem;">
+                        <div id="userAvatar"
+                            style="width: 80px; height: 80px; border-radius: 50%; background-color: var(--primary); color: white; display: flex; align-items: center; justify-content: center; font-size: 2rem; font-weight: bold; text-transform: uppercase;">
+                            ?
+                        </div>
+                        <div>
+                            <h3 id="userName">Загрузка...</h3>
+                            <p id="userEmail" class="card-subtitle" style="margin-bottom: 4px;">email@example.com</p>
+                            <p class="card-subtitle" id="userRole">Ученик</p>
+                        </div>
                     </div>
-                    <div>
-                        <h3 id="userName">Загрузка...</h3>
-                        <p id="userEmail" class="card-subtitle" style="margin-bottom: 4px;">email@example.com</p>
-                        <p class="card-subtitle" id="userRole">Ученик</p>
+
+                    <div style="margin-bottom: 2rem;">
+                        <h4>Моя группа</h4>
+                        <div id="groupContent">
+                            <p style="margin-top: 0.5rem;"><strong>Название:</strong> <span
+                                    id="groupName">Загрузка...</span></p>
+                            <p><strong>Учитель:</strong> <span id="groupTeacher">Загрузка...</span></p>
+                            <p><strong>Учеников в группе:</strong> <span id="groupStudentsCount">...</span></p>
+                        </div>
                     </div>
+
+                    <button onclick="logout()" class="btn btn-outline"
+                        style="width: 100%; color: var(--danger); border-color: var(--danger);">Выйти из
+                        аккаунта</button>
                 </div>
 
-                <div style="margin-bottom: 2rem;">
-                    <h4>Моя группа</h4>
-                    <div id="groupContent">
-                        <p style="margin-top: 0.5rem;"><strong>Название:</strong> <span
-                                id="groupName">Загрузка...</span></p>
-                        <p><strong>Учитель:</strong> <span id="groupTeacher">Загрузка...</span></p>
-                        <p><strong>Учеников в группе:</strong> <span id="groupStudentsCount">...</span></p>
-                    </div>
-                </div>
+                <div class="card" id="algorithmSettingsCard" style="display: none; margin-bottom: 30px;">
+                    <h3 style="margin-bottom: 1.5rem;">Настройки повторений</h3>
 
-                <button onclick="logout()" class="btn btn-outline"
-                    style="width: 100%; color: var(--danger); border-color: var(--danger);">Выйти из аккаунта</button>
+                    <div style="margin-bottom: 1.2rem;">
+                        <label for="algorithmSelect"
+                            style="display: block; margin-bottom: 0.5rem; font-size: 0.9rem; font-weight: 500;">Алгоритм
+                            обучения:</label>
+                        <select id="algorithmSelect"
+                            style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid #ddd; background: #fff; font-size: 0.9rem;">
+                            <option value="SM2">SM-2 (Классический)</option>
+                            <option value="FSRS">FSRS (Современный)</option>
+                        </select>
+                    </div>
+
+                    <div id="retentionBlock" style="margin-bottom: 1.5rem;">
+                        <label for="retentionInput"
+                            style="display: block; margin-bottom: 0.5rem; font-size: 0.9rem; font-weight: 500;">Желаемая
+                            удерживаемость (FSRS):</label>
+                        <input type="number" id="retentionInput" min="0.70" max="0.97" step="0.01" value="0.90"
+                            style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid #ddd; font-size: 0.9rem; box-sizing: border-box;">
+                        <small
+                            style="color: #888; display: block; margin-top: 0.3rem; font-size: 0.75rem;">Рекомендуется:
+                            0.90 (вы будете помнить 90% слов). Чем выше значение, тем чаще будут повторения.</small>
+                    </div>
+
+                    <div
+                        style="background-color: #f8f9fa; border-left: 4px solid var(--primary); padding: 1rem; border-radius: 4px; margin-bottom: 1.5rem;">
+                        <h4 style="margin: 0 0 0.5rem 0; font-size: 0.9rem; color: #333;">Сменили алгоритм?</h4>
+                        <p style="margin: 0; font-size: 0.8rem; color: #666; line-height: 1.4;">
+                            Обязательно нажмите кнопку ниже, чтобы система пересчитала даты повторения ваших старых слов
+                            под новые правила. Иначе прошлый прогресс изучения может обнулиться!
+                        </p>
+                    </div>
+
+                    <button id="rescheduleBtn" class="btn btn-outline"
+                        style="width: 100%; font-size: 0.85rem; padding: 0.6rem;">Перепланировать все карточки</button>
+                </div>
             </div>
 
-            <div class="card" style="flex: 2; min-width: 300px;">
+            <div class="card" style="flex: 2; min-width: 300px; height: fit-content;">
                 <h3 style="margin-bottom: 1.5rem;">Моя статистика</h3>
 
                 <div class="categories-grid">
@@ -67,6 +109,20 @@
                 return;
             }
 
+            const algoSelect = document.getElementById('algorithmSelect');
+            const retentionInput = document.getElementById('retentionInput');
+            const retentionBlock = document.getElementById('retentionBlock');
+            const rescheduleBtn = document.getElementById('rescheduleBtn');
+            const settingsCard = document.getElementById('algorithmSettingsCard');
+
+            function updateVisibility() {
+                if (algoSelect.value === 'FSRS') {
+                    retentionBlock.style.display = 'block';
+                } else {
+                    retentionBlock.style.display = 'none';
+                }
+            }
+
             try {
                 const response = await fetch('/auth/me', {
                     headers: { 'Authorization': `Bearer ${token}` }
@@ -93,6 +149,15 @@
                     document.getElementById('groupContent').innerHTML = '<p style="color: var(--card-subtitle)">Вы пока не состоите в группе</p>';
                 }
 
+                if (data.role !== 'teacher') {
+                    settingsCard.style.display = 'flex';
+                    settingsCard.style.flexDirection = 'column';
+
+                    algoSelect.value = data.algorithm || 'SM2';
+                    retentionInput.value = data.desiredRetention || 0.90;
+                    updateVisibility();
+                }
+
                 const catRes = await fetch('/categories', {
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
@@ -102,6 +167,65 @@
             } catch (err) {
                 console.error(err);
             }
+
+            async function saveSettings() {
+                try {
+                    const activeAlgorithm = algoSelect.value;
+                    const desiredRetention = parseFloat(retentionInput.value) || 0.90;
+
+                    await fetch('/student/settings', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${token}`
+                        },
+                        body: JSON.stringify({ activeAlgorithm, desiredRetention })
+                    });
+                } catch (err) {
+                    console.error('Ошибка автоматического сохранения настроек:', err);
+                }
+            }
+
+            algoSelect.addEventListener('change', () => {
+                updateVisibility();
+                saveSettings();
+            });
+
+            retentionInput.addEventListener('input', () => {
+                let val = parseFloat(retentionInput.value);
+                if (val < 0.70) val = 0.70;
+                if (val > 0.97) val = 0.97;
+                saveSettings();
+            });
+
+            rescheduleBtn.addEventListener('click', async () => {
+                const confirmed = confirm(
+                    "Вы действительно хотите перепланировать все свои карточки слов?\n\n" +
+                    "Это действие мгновенно пересчитает даты следующего повторения для всех ваших слов на основе выбранного алгоритма (" + algoSelect.value + ")."
+                );
+
+                if (!confirmed) return;
+
+                try {
+                    rescheduleBtn.disabled = true;
+                    rescheduleBtn.innerText = "Обработка очереди...";
+
+                    const res = await fetch('/training/reschedule', {
+                        method: 'POST',
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    });
+
+                    if (!res.ok) throw new Error();
+
+                    alert("Успешно! Все интервалы карточек оптимизированы под новый алгоритм.");
+                    window.location.reload();
+                } catch (e) {
+                    alert("Не удалось выполнить перепланирование карточек. Попробуйте позже.");
+                } finally {
+                    rescheduleBtn.disabled = false;
+                    rescheduleBtn.innerText = "Перепланировать все карточки";
+                }
+            });
         });
 
         function logout() {
@@ -110,7 +234,6 @@
             window.location.href = '/login';
         }
     </script>
-
     </body>
 
     </html>

@@ -116,6 +116,7 @@ export const getMe = async (req, res) => {
 
         const toRepeatToday = await WordModel.countDocuments({
             student: req.userId,
+            status: 'learning',
             nextReviewDate: { $lte: new Date() }
         });
 
@@ -138,5 +139,35 @@ export const getMe = async (req, res) => {
         res.status(500).json({
             message: "Нет доступа",
         });
+    }
+};
+
+// Функция для обновления настроек интервальных повторений (SM-2 / FSRS)
+export const updateSettings = async (req, res) => {
+    try {
+        const { activeAlgorithm, desiredRetention } = req.body;
+
+        const user = await UserModel.findById(req.userId);
+        if (!user) {
+            return res.status(404).json({ message: "Пользователь не найден" });
+        }
+
+        if (activeAlgorithm) {
+            user.algorithm = activeAlgorithm;
+        }
+        if (desiredRetention) {
+            user.desiredRetention = desiredRetention;
+        }
+
+        await user.save();
+
+        res.json({ 
+            message: "Настройки успешно обновлены",
+            algorithm: user.algorithm,
+            desiredRetention: user.desiredRetention
+        });
+    } catch (err) {
+        console.error('Ошибка в updateSettings:', err);
+        res.status(500).json({ message: "Не удалось обновить настройки" });
     }
 };
